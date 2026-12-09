@@ -9,8 +9,8 @@
 
   DynamoGame.CONFIG = Object.freeze({
     GAME_TITLE: 'DYNAMO POTENTIOMETER',
-    VERSION: '0.5.0',
-    PHASE: '5/30',
+    VERSION: '0.6.0',
+    PHASE: '6/30',
     LOGICAL_WIDTH: 1280,
     LOGICAL_HEIGHT: 720,
     POTENTIOMETER: Object.freeze({
@@ -27,11 +27,14 @@
       SLIDER_KEYBOARD_SPEED: 0.34,
       SLIDER_STEP: 0.01, // 1V precision per step on 100V bus
       TOLERANCE_VOLTS: 2,
+      SAFE_VOLTAGE_MIN: 15,
+      SAFE_VOLTAGE_MAX: 85,
       HOLD_DURATION_SEC: 1.0,
       TIME_LIMIT_SEC: 90,
       LOW_TIME_WARNING_SEC: 15,
       STAGE_BASE_SCORE: 200,
       STAGE_ACCURACY_BONUS: 100,
+      STAGE_STABILITY_BONUS: 50,
       TIME_BONUS_PER_SEC: 5,
       STAGES: Object.freeze([
         { id: 1, label: 'Initial Split', targetA: 65, targetB: 35 },

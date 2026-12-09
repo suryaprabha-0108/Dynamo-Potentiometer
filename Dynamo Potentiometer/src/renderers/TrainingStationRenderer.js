@@ -29,12 +29,12 @@
       // Interactive regions in 1280x720 logical coordinates
       this.sliderTrack = {
         x: 454,
-        y: 416,
+        y: 432,
         w: 372,
         h: 16,
       };
-      this.minusBtn = { x: 454, y: 458, w: 68, h: 34 };
-      this.plusBtn = { x: 758, y: 458, w: 68, h: 34 };
+      this.minusBtn = { x: 454, y: 472, w: 68, h: 34 };
+      this.plusBtn = { x: 758, y: 472, w: 68, h: 34 };
       this.tutorialBtn = { x: 1054, y: 16, w: 194, h: 58 };
 
       this.isDraggingSlider = false;
@@ -148,6 +148,7 @@
       const P = DynamoGame.CONFIG.PALETTE;
       const stage = this.level.getCurrentStage();
       const cal = this.level.calibration;
+      const stab = this.level.stability;
       const balanced = cal.isCorrect;
 
       // Subtle atmospheric dim over the turbine hall so gameplay instrumentation pops cleanly
@@ -157,41 +158,44 @@
       ctx.restore();
 
       this._drawTopStatusCards(ctx, P, cal);
-      this._drawPowerBusbars(ctx, P, balanced);
+      this._drawStabilityTelemetryStrip(ctx, P, stab);
+      this._drawPowerBusbars(ctx, P, balanced, stab);
 
       // Motor A (Left) and Motor B (Right)
       this._drawMotorUnit(ctx, {
         x: 56,
-        y: 124,
+        y: 132,
         w: 310,
-        h: 416,
+        h: 410,
         title: 'MOTOR UNIT A',
         subtitle: 'WEST TURBINE LINE',
         voltage: this.level.voltageA,
         target: stage.targetA,
         error: cal.errorA,
         isMatched: cal.motorACorrect,
+        limitWarning: stab.motorAWarning,
         angle: this.level.motorAAngle,
         P,
       });
 
       this._drawMotorUnit(ctx, {
         x: 914,
-        y: 124,
+        y: 132,
         w: 310,
-        h: 416,
+        h: 410,
         title: 'MOTOR UNIT B',
         subtitle: 'EAST TURBINE LINE',
         voltage: this.level.voltageB,
         target: stage.targetB,
         error: cal.errorB,
         isMatched: cal.motorBCorrect,
+        limitWarning: stab.motorBWarning,
         angle: this.level.motorBAngle,
         P,
       });
 
       // Central Flywheel Potentiometer Console
-      this._drawCentralFlywheelConsole(ctx, P, stage, cal);
+      this._drawCentralFlywheelConsole(ctx, P, stage, cal, stab);
 
       // Stage Calibrated Banner
       if (this.level.stageBannerTimer > 0) {
@@ -337,8 +341,91 @@
       ctx.fillText(this.level.tutorialVisible ? 'HIDE TIP ▲' : 'SHOW TIP ▼', tb.x + tb.w / 2, tb.y + 44);
     }
 
-    _drawPowerBusbars(ctx, P, balanced) {
-      const busColor = balanced ? COLORS.green : COLORS.red;
+    _drawStabilityTelemetryStrip(ctx, P, stab) {
+      const x = 32;
+      const y = 82;
+      const w = 1216;
+      const h = 38;
+      const isStable = stab.powerStatus === 'stable';
+      const hasLimitBreach = stab.hasOverload || stab.hasUndervoltage;
+      const borderCol = isStable ? COLORS.green : hasLimitBreach ? COLORS.red : P.copperGlow;
+
+      ctx.save();
+      this._drawCardShell(ctx, x, y, w, h, borderCol, 8);
+
+      // 1. Power Stability Meter (Left)
+      const visualPct = Math.round(Math.max(0, Math.min(100, this.level.visualStabilityPct)));
+      ctx.fillStyle = P.textMuted;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('POWER STABILITY', x + 14, y + 23);
+
+      const meterX = x + 124;
+      const meterY = y + 12;
+      const meterW = 126;
+      const meterH = 14;
+      ctx.fillStyle = '#091118';
+      this._roundRect(ctx, meterX, meterY, meterW, meterH, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#293e52';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      const fillColor = isStable ? COLORS.green : stab.stabilityPct >= 65 ? P.copperGlow : COLORS.red;
+      ctx.fillStyle = fillColor;
+      this._roundRect(ctx, meterX + 2, meterY + 2, Math.max(4, (meterW - 4) * (visualPct / 100)), meterH - 4, 3);
+      ctx.fill();
+
+      ctx.fillStyle = isStable ? COLORS.greenLight : hasLimitBreach ? COLORS.redLight : '#fde68a';
+      ctx.font = 'bold 12px Consolas, monospace';
+      ctx.fillText(`${stab.stabilityPct}% ${isStable ? 'STABLE' : 'UNSTABLE'}`, meterX + meterW + 10, y + 23);
+
+      // 2. Generator Energy Status + Live Waveform (Center)
+      const genX = x + 362;
+      ctx.fillStyle = P.textMuted;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.fillText('GEN:', genX, y + 23);
+
+      ctx.fillStyle = isStable ? COLORS.greenLight : hasLimitBreach ? COLORS.redLight : P.copperGlow;
+      ctx.fillText(`${stab.generatorStatus} (${stab.generatorEfficiencyPct}%)`, genX + 32, y + 23);
+
+      // Live Stability Oscilloscope Waveform
+      const waveX = x + 602;
+      const waveY = y + 19;
+      const waveW = 64;
+      ctx.beginPath();
+      for (let i = 0; i <= waveW; i += 3) {
+        const t = i / waveW;
+        const amp = isStable ? 3.5 : hasLimitBreach ? 9.5 : 6.5;
+        const jitter = isStable ? 0 : Math.sin(this.time * 27 + i * 0.7) * 2.5;
+        const wy = waveY + Math.sin(t * Math.PI * 4 - this.time * (isStable ? 5 : 13)) * amp + jitter;
+        if (i === 0) ctx.moveTo(waveX + i, wy);
+        else ctx.lineTo(waveX + i, wy);
+      }
+      ctx.strokeStyle = fillColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 3. Non-Blocking Warning / Stability Bonus Message (Right)
+      ctx.textAlign = 'right';
+      ctx.font = 'bold 11px Consolas, monospace';
+      if (isStable) {
+        ctx.fillStyle = COLORS.greenLight;
+        ctx.fillText(`STABLE POWER • BONUS +${this.level.stabilityBonusTotal}`, x + w - 14, y + 23);
+      } else {
+        const pulse = 0.65 + 0.35 * Math.sin(this.time * 9);
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = hasLimitBreach ? COLORS.redLight : '#fde68a';
+        ctx.fillText(stab.warningMessage, x + w - 14, y + 23);
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.restore();
+    }
+
+    _drawPowerBusbars(ctx, P, balanced, stab) {
+      const hasLimit = stab.hasOverload || stab.hasUndervoltage;
+      const busColor = balanced ? COLORS.green : hasLimit ? COLORS.red : P.copperGlow;
       const ratioA = this.level.voltageA / this.level.totalVoltage;
       const ratioB = this.level.voltageB / this.level.totalVoltage;
 
@@ -346,14 +433,14 @@
       ctx.strokeStyle = '#1f3042';
       ctx.lineWidth = 14;
       ctx.beginPath();
-      ctx.moveTo(406, 240);
-      ctx.lineTo(366, 240);
-      ctx.moveTo(406, 274);
-      ctx.lineTo(366, 274);
-      ctx.moveTo(874, 240);
-      ctx.lineTo(914, 240);
-      ctx.moveTo(874, 274);
-      ctx.lineTo(914, 274);
+      ctx.moveTo(406, 252);
+      ctx.lineTo(366, 252);
+      ctx.moveTo(406, 286);
+      ctx.lineTo(366, 286);
+      ctx.moveTo(874, 252);
+      ctx.lineTo(914, 252);
+      ctx.moveTo(874, 286);
+      ctx.lineTo(914, 286);
       ctx.stroke();
 
       ctx.strokeStyle = busColor;
@@ -361,27 +448,44 @@
       ctx.setLineDash([10, 14]);
       ctx.lineDashOffset = this.time * (35 + ratioA * 95);
       ctx.beginPath();
-      ctx.moveTo(412, 240);
-      ctx.lineTo(360, 240);
+      ctx.moveTo(412, 252);
+      ctx.lineTo(360, 252);
       ctx.stroke();
 
       ctx.lineDashOffset = -this.time * (35 + ratioB * 95);
       ctx.beginPath();
-      ctx.moveTo(868, 240);
-      ctx.lineTo(920, 240);
+      ctx.moveTo(868, 252);
+      ctx.lineTo(920, 252);
       ctx.stroke();
+
+      // Instability spark arcs on busbars when power is unstable
+      if (!balanced) {
+        const sparkJitter = Math.sin(this.time * 34) * 5;
+        ctx.setLineDash([]);
+        ctx.strokeStyle = hasLimit ? '#fca5a5' : '#fde68a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(398, 252);
+        ctx.lineTo(386, 252 + sparkJitter);
+        ctx.lineTo(374, 252 - sparkJitter * 0.7);
+        ctx.moveTo(882, 252);
+        ctx.lineTo(894, 252 - sparkJitter);
+        ctx.lineTo(906, 252 + sparkJitter * 0.7);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
     _drawMotorUnit(ctx, cfg) {
-      const { x, y, w, h, title, subtitle, voltage, target, error, isMatched, angle, P } = cfg;
+      const { x, y, w, h, title, subtitle, voltage, target, error, isMatched, limitWarning, angle, P } = cfg;
       const pulse = 0.65 + Math.sin(this.time * 5) * 0.35;
-      const stateColor = isMatched ? COLORS.green : COLORS.red;
-      const stateTextColor = isMatched ? COLORS.greenLight : COLORS.redLight;
-      const stateBg = isMatched ? COLORS.greenSoft : COLORS.redSoft;
+      const hasLimitBreach = limitWarning && limitWarning !== 'none';
+      const stateColor = isMatched ? COLORS.green : hasLimitBreach ? COLORS.red : P.copperGlow;
+      const stateTextColor = isMatched ? COLORS.greenLight : hasLimitBreach ? COLORS.redLight : '#fde68a';
+      const stateBg = isMatched ? COLORS.greenSoft : hasLimitBreach ? COLORS.redSoft : 'rgba(245, 158, 11, 0.16)';
 
       ctx.save();
-      this._drawCardShell(ctx, x, y, w, h, stateColor, 14);
+      this._drawCardShell(ctx, x, y, w, h, isMatched ? COLORS.green : COLORS.red, 14);
 
       // Top status bar
       ctx.fillStyle = stateColor;
@@ -391,38 +495,45 @@
       ctx.fillStyle = P.textLight;
       ctx.font = 'bold 17px "Segoe UI", Arial, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(title, x + 22, y + 34);
+      ctx.fillText(title, x + 22, y + 32);
 
       ctx.fillStyle = P.textMuted;
       ctx.font = '11px Consolas, monospace';
-      ctx.fillText(subtitle, x + 22, y + 52);
+      ctx.fillText(subtitle, x + 22, y + 50);
 
-      // Green Balanced / Red Warning Status Pill
-      const pillW = 104;
+      // Safe-limit / Balanced / Warning Status Pill
+      const pillW = 108;
       const pillX = x + w - pillW - 18;
       ctx.fillStyle = stateBg;
-      this._roundRect(ctx, pillX, y + 20, pillW, 24, 5);
+      this._roundRect(ctx, pillX, y + 18, pillW, 24, 5);
       ctx.fill();
       ctx.strokeStyle = stateColor;
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
+      let pillLabel = `WARN ±${error}V`;
+      if (isMatched) pillLabel = 'BALANCED';
+      else if (limitWarning === 'overload') pillLabel = 'OVERLOAD!';
+      else if (limitWarning === 'undervoltage') pillLabel = 'UNDER-VOLT!';
+
       ctx.fillStyle = stateTextColor;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(isMatched ? 'BALANCED' : `WARN ±${error}V`, pillX + pillW / 2, y + 36);
+      ctx.fillText(pillLabel, pillX + pillW / 2, y + 34);
 
-      // Rotating Dynamo Motor Graphic
-      const rcx = x + w / 2;
-      const rcy = y + 148;
-      const radius = 64;
+      // Rotating Dynamo Motor Graphic (subtle vibration jitter during instability/overload)
+      const jitterX = !isMatched ? Math.sin(this.time * 42) * (hasLimitBreach ? 1.8 : 0.7) : 0;
+      const jitterY = !isMatched ? Math.cos(this.time * 36) * (hasLimitBreach ? 1.4 : 0.5) : 0;
+      const rcx = x + w / 2 + jitterX;
+      const rcy = y + 144 + jitterY;
+      const radius = 62;
 
       // Outer warning/balanced halo
       ctx.beginPath();
       ctx.arc(rcx, rcy, radius + 18, 0, Math.PI * 2);
       ctx.fillStyle = isMatched
         ? `rgba(34, 197, 94, ${0.12 * pulse})`
-        : `rgba(239, 68, 68, ${0.1 * pulse})`;
+        : `rgba(239, 68, 68, ${hasLimitBreach ? 0.18 * pulse : 0.09 * pulse})`;
       ctx.fill();
 
       ctx.beginPath();
@@ -430,7 +541,7 @@
       ctx.fillStyle = '#0d1620';
       ctx.fill();
       ctx.lineWidth = 4;
-      ctx.strokeStyle = stateColor;
+      ctx.strokeStyle = isMatched ? COLORS.green : COLORS.red;
       ctx.stroke();
 
       // Copper stator poles
@@ -476,12 +587,30 @@
       ctx.globalAlpha = 1;
       ctx.restore();
 
+      // Electrical instability spark arcs around stator during overload or imbalance
+      if (!isMatched) {
+        const arcA = (this.time * 7) % (Math.PI * 2);
+        ctx.save();
+        ctx.strokeStyle = hasLimitBreach ? '#fca5a5' : '#fde68a';
+        ctx.lineWidth = 1.8;
+        for (let s = 0; s < (hasLimitBreach ? 3 : 1); s++) {
+          const a = arcA + s * 2.1;
+          const sx = rcx + Math.cos(a) * (radius + 6);
+          const sy = rcy + Math.sin(a) * (radius + 6);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + Math.cos(a + 0.4) * 12, sy + Math.sin(a + 0.4) * 12);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       // Voltage Readouts Box
-      const readY = y + 236;
+      const readY = y + 230;
       ctx.fillStyle = '#091118';
       this._roundRect(ctx, x + 20, readY, w - 40, 82, 8);
       ctx.fill();
-      ctx.strokeStyle = stateColor;
+      ctx.strokeStyle = isMatched ? COLORS.green : COLORS.red;
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
@@ -504,9 +633,9 @@
       ctx.font = 'bold 24px Consolas, monospace';
       ctx.fillText(`${target} V`, x + w - 34, readY + 58);
 
-      // Horizontal Voltage Meter Bar (0V .. 100V) with Target Marker
+      // Horizontal Voltage Meter Bar (0V .. 100V) with Safe Limits & Target Marker
       const barX = x + 22;
-      const barY = y + 336;
+      const barY = y + 330;
       const barW = w - 44;
       const barH = 22;
 
@@ -517,8 +646,15 @@
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
+      // Safe limit markers (15V min, 85V max)
+      const safeMinX = barX + (this.level.cfg.SAFE_VOLTAGE_MIN / this.level.totalVoltage) * barW;
+      const safeMaxX = barX + (this.level.cfg.SAFE_VOLTAGE_MAX / this.level.totalVoltage) * barW;
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
+      ctx.fillRect(barX + 2, barY + 2, safeMinX - barX - 2, barH - 4);
+      ctx.fillRect(safeMaxX, barY + 2, barX + barW - safeMaxX - 2, barH - 4);
+
       const fillW = Math.max(0, Math.min(barW, (voltage / this.level.totalVoltage) * barW));
-      ctx.fillStyle = stateColor;
+      ctx.fillStyle = isMatched ? COLORS.green : COLORS.red;
       this._roundRect(ctx, barX + 2, barY + 2, Math.max(0, fillW - 4), barH - 4, 4);
       ctx.fill();
 
@@ -530,22 +666,22 @@
       ctx.fillStyle = P.textMuted;
       ctx.font = '11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('0 V', barX, barY + 42);
+      ctx.fillText('0V', barX, barY + 42);
       ctx.textAlign = 'center';
       ctx.fillStyle = P.copperGlow;
-      ctx.fillText(`▲ Target ${target} V`, Math.max(barX + 54, Math.min(barX + barW - 54, targetX)), barY + 42);
+      ctx.fillText(`▲ Target ${target}V`, Math.max(barX + 54, Math.min(barX + barW - 54, targetX)), barY + 42);
       ctx.fillStyle = P.textMuted;
       ctx.textAlign = 'right';
-      ctx.fillText(`${this.level.totalVoltage} V`, barX + barW, barY + 42);
+      ctx.fillText(`${this.level.totalVoltage}V`, barX + barW, barY + 42);
 
       ctx.restore();
     }
 
-    _drawCentralFlywheelConsole(ctx, P, stage, cal) {
+    _drawCentralFlywheelConsole(ctx, P, stage, cal, stab) {
       const x = 406;
-      const y = 110;
+      const y = 128;
       const w = 468;
-      const h = 446;
+      const h = 428;
       const balanced = cal.isCorrect;
       const stateColor = balanced ? COLORS.green : COLORS.red;
       const stateTextColor = balanced ? COLORS.greenLight : COLORS.redLight;
@@ -572,8 +708,8 @@
 
       // Central Spinning Flywheel
       const fcx = x + w / 2;
-      const fcy = y + 150;
-      const fR = 76;
+      const fcy = y + 146;
+      const fR = 72;
 
       ctx.beginPath();
       ctx.arc(fcx, fcy, fR + 12, 0, Math.PI * 2);
@@ -698,11 +834,11 @@
       ctx.fillStyle = P.textSecondary;
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`BUS SPLIT: ${this.level.voltageA}V A  /  ${this.level.voltageB}V B`, x + w / 2, 480);
+      ctx.fillText(`BUS SPLIT: ${this.level.voltageA}V A  /  ${this.level.voltageB}V B`, x + w / 2, 493);
 
       // Lock-In / Warning Status Bar
       const lockX = x + 42;
-      const lockY = 504;
+      const lockY = 510;
       const lockW = w - 84;
       const lockH = 34;
 
@@ -724,8 +860,10 @@
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.textAlign = 'center';
       const statusLabel = balanced
-        ? `BALANCED (${cal.accuracyPct}% ACC) — LOCKING IN ${Math.round(holdPct * 100)}%`
-        : `WARNING: IMBALANCE (±${cal.maxError}V OFF TARGET)`;
+        ? `STABLE POWER — LOCKING IN ${Math.round(holdPct * 100)}%`
+        : stab.hasOverload || stab.hasUndervoltage
+          ? `CRITICAL: ${stab.generatorStatus}`
+          : `INSTABILITY WARNING (±${cal.maxError}V OFF TARGET)`;
       ctx.fillText(statusLabel, x + w / 2, lockY + 21);
 
       ctx.restore();
@@ -766,7 +904,7 @@
       const bw = 430;
       const bh = 42;
       const bx = (DynamoGame.CONFIG.LOGICAL_WIDTH - bw) / 2;
-      const by = 84;
+      const by = 132;
 
       ctx.fillStyle = '#064e3b';
       this._roundRect(ctx, bx, by, bw, bh, 8);

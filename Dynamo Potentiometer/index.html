@@ -123,7 +123,16 @@
 
       <div class="hud-center">
         <span id="hud-status-led" class="status-led status-led--red" aria-hidden="true"></span>
-        <span id="hud-status-text" class="hud-status-text hud-status-text--warning">A: 50V | B: 50V | ACC: 85% &mdash; IMBALANCE</span>
+        <span id="hud-status-text" class="hud-status-text hud-status-text--warning">A: 50V | B: 50V &mdash;
+          UNSTABLE</span>
+        <div class="hud-stability" title="Power Stability Meter">
+          <span class="hud-stability-label">STAB</span>
+          <div class="hud-stability-track">
+            <div id="hud-stability-bar" class="hud-stability-fill hud-stability-fill--unstable" style="width: 65%">
+            </div>
+          </div>
+          <span id="hud-stability-pct" class="hud-stability-pct">65%</span>
+        </div>
         <span class="hud-pill" title="Challenge Progress">
           CH <strong id="hud-challenge-progress">1/5</strong>
         </span>
@@ -246,6 +255,7 @@
   <script defer src="src/renderers/HydroStationRenderer.js"></script>
   <script defer src="src/systems/StorageManager.js"></script>
   <script defer src="src/systems/VoltageCalibrationSystem.js"></script>
+  <script defer src="src/systems/PowerStabilitySystem.js"></script>
   <script defer src="src/levels/TrainingStationLevel.js"></script>
   <script defer src="src/renderers/TrainingStationRenderer.js"></script>
   <script defer src="src/ui/PotentiometerPanel.js"></script>

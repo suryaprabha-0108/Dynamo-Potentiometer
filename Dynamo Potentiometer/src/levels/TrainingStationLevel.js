@@ -22,6 +22,12 @@
         totalVoltage: this.cfg.TOTAL_VOLTAGE,
         toleranceVolts: this.cfg.TOLERANCE_VOLTS,
       });
+      this.stabilitySystem = new DynamoGame.PowerStabilitySystem({
+        totalVoltage: this.cfg.TOTAL_VOLTAGE,
+        toleranceVolts: this.cfg.TOLERANCE_VOLTS,
+        safeVoltageMin: this.cfg.SAFE_VOLTAGE_MIN,
+        safeVoltageMax: this.cfg.SAFE_VOLTAGE_MAX,
+      });
       this.reset();
     }
 
@@ -37,12 +43,15 @@
       this.score = 0;
       this.bestScore = this.storage.getBestScore(1);
       this.accuracyBonusTotal = 0;
+      this.stabilityBonusTotal = 0;
       this.stagePrecisionSamples = [];
       this.timeBonus = 0;
       this.elapsedTime = 0;
       this.timeRemaining = this.cfg.TIME_LIMIT_SEC;
       this._lastReportedSecond = Math.ceil(this.timeRemaining);
       this.holdElapsed = 0;
+      this.stageStabilityHoldTime = 0;
+      this.visualStabilityPct = 50;
       this.status = 'playing'; // 'playing' | 'completed' | 'timedOut'
 
       this.tutorialVisible = true;
@@ -111,6 +120,11 @@
         stage.targetA,
         stage.targetB
       );
+      this.stability = this.stabilitySystem.evaluate(
+        this.voltageA,
+        this.voltageB,
+        this.calibration
+      );
 
       this.eventBus.emit('training:telemetryUpdated', this.getTelemetrySnapshot());
     }
@@ -125,8 +139,10 @@
         targetB: stage.targetB,
         sliderRatio: this.sliderRatio,
         calibration: this.calibration,
+        stability: this.stability,
         score: this.score,
         bestScore: this.bestScore,
+        stabilityBonusTotal: this.stabilityBonusTotal,
         stageNumber: Math.min(this.stages.length, this.stageIndex + 1),
         completedCount: this.getCompletedCount(),
         totalStages: this.stages.length,
@@ -166,6 +182,8 @@
         0,
         Math.min(1, this.visualSliderRatio + (this.sliderRatio - this.visualSliderRatio) * smoothFactor)
       );
+      this.visualStabilityPct +=
+        ((this.stability?.stabilityPct ?? 0) - this.visualStabilityPct) * (1 - Math.exp(-14 * dt));
       this.sliderVelocity = Math.max(0, this.sliderVelocity - dt * 6);
 
       // Flywheel & Motor rotation respond smoothly to voltage split and slider movement
@@ -210,6 +228,7 @@
 
       if (this.isBalanced()) {
         this.holdElapsed += dt;
+        this.stageStabilityHoldTime += dt;
         if (this.holdElapsed >= this.cfg.HOLD_DURATION_SEC) {
           this._completeCurrentStage();
         }
@@ -232,22 +251,30 @@
         this.cfg.STAGE_ACCURACY_BONUS,
         this.calibration.maxError
       );
+      const stabilityBonus = Math.round(
+        ((this.stability?.stabilityPct ?? 0) / 100) * this.cfg.STAGE_STABILITY_BONUS
+      );
+      const totalAwarded = scoreResult.totalStageScore + stabilityBonus;
 
-      this.score += scoreResult.totalStageScore;
+      this.score += totalAwarded;
       this.accuracyBonusTotal += scoreResult.accuracyBonus;
+      this.stabilityBonusTotal += stabilityBonus;
       this.stagePrecisionSamples.push(scoreResult.precisionPct);
       this.holdElapsed = 0;
+      this.stageStabilityHoldTime = 0;
 
       const completedNum = this.stageIndex + 1;
-      this.stageBannerText = `CHALLENGE ${completedNum}/${this.stages.length} CLEARED! +${scoreResult.totalStageScore} PTS`;
+      this.stageBannerText = `CHALLENGE ${completedNum}/${this.stages.length} CLEARED! +${totalAwarded} PTS (+${stabilityBonus} STAB)`;
       this.stageBannerTimer = 2.2;
 
       this.eventBus.emit('training:stageCompleted', {
         stageNumber: completedNum,
         totalStages: this.stages.length,
         score: this.score,
-        stageScore: scoreResult.totalStageScore,
+        stageScore: totalAwarded,
         accuracyBonus: scoreResult.accuracyBonus,
+        stabilityBonus,
+        stabilityBonusTotal: this.stabilityBonusTotal,
         precisionPct: scoreResult.precisionPct,
       });
 
@@ -267,6 +294,7 @@
           isNewBest: bestResult.isNewBest,
           timeBonus: this.timeBonus,
           accuracyBonusTotal: this.accuracyBonusTotal,
+          stabilityBonusTotal: this.stabilityBonusTotal,
           averageAccuracyPct: this._computeAverageAccuracy(),
           timeRemaining: Math.ceil(this.timeRemaining),
           elapsedTime: Math.round(this.elapsedTime),

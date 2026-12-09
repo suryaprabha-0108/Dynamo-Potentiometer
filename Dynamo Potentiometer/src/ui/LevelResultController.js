@@ -86,8 +86,9 @@
       if (this.els.subtitle) {
         const timeLeft = summary.timeRemaining ?? 0;
         const timeBonus = summary.timeBonus ?? 0;
+        const stabBonus = summary.stabilityBonusTotal ?? 0;
         this.els.subtitle.textContent = isComplete
-          ? `All 5 challenges calibrated with ${timeLeft}s remaining (+${timeBonus} time bonus).`
+          ? `All 5 challenges stabilized with ${timeLeft}s left (+${timeBonus} time, +${stabBonus} stability bonus).`
           : 'The 90-second training countdown reached zero before all 5 challenges were balanced.';
       }
 

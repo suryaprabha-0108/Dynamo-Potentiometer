@@ -33,6 +33,8 @@
         hudStatusText: document.getElementById('hud-status-text'),
         hudChallengeProgress: document.getElementById('hud-challenge-progress'),
         hudTimer: document.getElementById('hud-timer'),
+        hudStabilityBar: document.getElementById('hud-stability-bar'),
+        hudStabilityPct: document.getElementById('hud-stability-pct'),
       };
 
       this._bindEvents();
@@ -81,7 +83,9 @@
     _updateHudTelemetry(telemetry) {
       if (!telemetry) return;
       const isBalanced = Boolean(telemetry.calibration?.isCorrect);
-      const acc = telemetry.calibration?.accuracyPct ?? 0;
+      const stab = telemetry.stability;
+      const stabPct = stab?.stabilityPct ?? telemetry.calibration?.accuracyPct ?? 0;
+      const hasLimitBreach = Boolean(stab?.hasOverload || stab?.hasUndervoltage);
 
       if (this.els.hudStatusLed) {
         this.els.hudStatusLed.classList.toggle('status-led--green', isBalanced);
@@ -91,9 +95,29 @@
       if (this.els.hudStatusText) {
         this.els.hudStatusText.classList.toggle('hud-status-text--balanced', isBalanced);
         this.els.hudStatusText.classList.toggle('hud-status-text--warning', !isBalanced);
-        const stateLabel = isBalanced ? 'BALANCED' : 'IMBALANCE';
+        let stateLabel = isBalanced ? 'STABLE' : 'UNSTABLE';
+        if (stab?.hasOverload && stab?.hasUndervoltage) {
+          stateLabel = 'OVERLOAD / UNDER-VOLT';
+        } else if (stab?.hasOverload) {
+          stateLabel = 'OVERLOAD';
+        } else if (stab?.hasUndervoltage) {
+          stateLabel = 'UNDER-VOLT';
+        }
         this.els.hudStatusText.textContent =
-          `A: ${telemetry.voltageA}V | B: ${telemetry.voltageB}V | ACC: ${acc}% — ${stateLabel}`;
+          `A: ${telemetry.voltageA}V | B: ${telemetry.voltageB}V — ${stateLabel}`;
+      }
+
+      if (this.els.hudStabilityBar) {
+        this.els.hudStabilityBar.style.width = `${stabPct}%`;
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--stable', isBalanced);
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--unstable', !isBalanced && !hasLimitBreach);
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--critical', hasLimitBreach);
+      }
+
+      if (this.els.hudStabilityPct) {
+        this.els.hudStabilityPct.textContent = `${stabPct}%`;
+        this.els.hudStabilityPct.classList.toggle('hud-stability-pct--stable', isBalanced);
+        this.els.hudStabilityPct.classList.toggle('hud-stability-pct--critical', hasLimitBreach);
       }
 
       if (this.els.hudChallengeProgress) {
