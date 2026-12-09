@@ -92,6 +92,11 @@ body {
   box-shadow: 0 0 8px var(--accent-green);
 }
 
+.status-led--red {
+  background: #ef4444;
+  box-shadow: 0 0 8px #ef4444;
+}
+
 /* Main Menu Overlay
    -------------------------------------------------------------------------- */
 .screen-overlay {
@@ -766,6 +771,15 @@ body {
   font-size: 0.75rem;
   letter-spacing: 0.06em;
   color: var(--accent-cyan);
+  transition: color 0.18s ease;
+}
+
+.hud-status-text--balanced {
+  color: #86efac;
+}
+
+.hud-status-text--warning {
+  color: #fca5a5;
 }
 
 /* Modal Overlay (Instructions)

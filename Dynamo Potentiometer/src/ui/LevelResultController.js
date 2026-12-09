@@ -83,8 +83,9 @@
       }
 
       if (this.els.subtitle) {
+        const avgAcc = summary.averageAccuracyPct ?? 100;
         this.els.subtitle.textContent = isComplete
-          ? 'Training Station Motor A and Motor B voltages balanced across all stages.'
+          ? `Motor A & Motor B calibrated across all stages with ${avgAcc}% average accuracy.`
           : 'The training timer reached 00:00. Retry to complete all 4 calibration stages.';
       }
 
@@ -101,7 +102,8 @@
       }
 
       if (this.els.bonus) {
-        this.els.bonus.textContent = isComplete ? `+${summary.timeBonus ?? 0}` : '+0';
+        const totalBonus = (summary.timeBonus ?? 0) + (summary.accuracyBonusTotal ?? 0);
+        this.els.bonus.textContent = isComplete ? `+${totalBonus}` : '+0';
       }
 
       this.els.modal.classList.remove('hidden');

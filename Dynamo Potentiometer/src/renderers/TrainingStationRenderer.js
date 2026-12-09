@@ -1,12 +1,22 @@
 /**
  * 2D Canvas renderer and pointer hit-testing for Level 1: Training Station.
- * Draws Motor A, Motor B, Central Flywheel Potentiometer with movable slider,
- * live voltage & target readouts, score/progress/timer HUD, and tutorial banner.
+ * Renders Motor A, Motor B, Central Flywheel Potentiometer with smooth clamped slider,
+ * real-time 100V distribution, accuracy telemetry, green balanced / red warning feedback,
+ * score/progress/timer cards, and beginner tutorial guide.
  */
 (function (global) {
   'use strict';
 
   const DynamoGame = (global.DynamoGame = global.DynamoGame || {});
+
+  const COLORS = Object.freeze({
+    green: '#22c55e',
+    greenLight: '#86efac',
+    greenSoft: 'rgba(34, 197, 94, 0.2)',
+    red: '#ef4444',
+    redLight: '#fca5a5',
+    redSoft: 'rgba(239, 68, 68, 0.18)',
+  });
 
   class TrainingStationRenderer {
     /**
@@ -23,8 +33,8 @@
         w: 372,
         h: 16,
       };
-      this.minusBtn = { x: 454, y: 458, w: 66, h: 34 };
-      this.plusBtn = { x: 760, y: 458, w: 66, h: 34 };
+      this.minusBtn = { x: 454, y: 458, w: 68, h: 34 };
+      this.plusBtn = { x: 758, y: 458, w: 68, h: 34 };
       this.tutorialBtn = { x: 1054, y: 16, w: 194, h: 58 };
 
       this.isDraggingSlider = false;
@@ -37,7 +47,8 @@
     }
 
     getSliderThumbCenter() {
-      const x = this.sliderTrack.x + this.level.sliderRatio * this.sliderTrack.w;
+      const clampedVisual = Math.max(0, Math.min(1, this.level.visualSliderRatio));
+      const x = this.sliderTrack.x + clampedVisual * this.sliderTrack.w;
       const y = this.sliderTrack.y + this.sliderTrack.h / 2;
       return { x, y };
     }
@@ -51,13 +62,13 @@
       if (this.level.status !== 'playing') return false;
 
       if (this._pointInRect(pt, this.minusBtn)) {
-        // Shift left toward Motor A
+        // Shift 1V left toward Motor A
         this.level.nudgeSlider(-this.level.cfg.SLIDER_STEP);
         return true;
       }
 
       if (this._pointInRect(pt, this.plusBtn)) {
-        // Shift right toward Motor B
+        // Shift 1V right toward Motor B
         this.level.nudgeSlider(this.level.cfg.SLIDER_STEP);
         return true;
       }
@@ -111,7 +122,7 @@
 
     handleWheel(evt) {
       if (this.level.status !== 'playing') return false;
-      const consoleBox = { x: 406, y: 112, w: 468, h: 422 };
+      const consoleBox = { x: 406, y: 112, w: 468, h: 446 };
       if (!this._pointInRect(evt, consoleBox)) return false;
 
       const delta = evt.deltaY < 0 ? -this.level.cfg.SLIDER_STEP : this.level.cfg.SLIDER_STEP;
@@ -120,7 +131,8 @@
     }
 
     _updateSliderFromX(px) {
-      const ratio = (px - this.sliderTrack.x) / this.sliderTrack.w;
+      const clampedX = Math.max(this.sliderTrack.x, Math.min(this.sliderTrack.x + this.sliderTrack.w, px));
+      const ratio = (clampedX - this.sliderTrack.x) / this.sliderTrack.w;
       this.level.setSliderRatio(ratio);
     }
 
@@ -135,7 +147,8 @@
     render(ctx) {
       const P = DynamoGame.CONFIG.PALETTE;
       const stage = this.level.getCurrentStage();
-      const balanced = this.level.isBalanced();
+      const cal = this.level.calibration;
+      const balanced = cal.isCorrect;
 
       // Subtle atmospheric dim over the turbine hall so gameplay instrumentation pops cleanly
       ctx.save();
@@ -143,7 +156,7 @@
       ctx.fillRect(0, 0, DynamoGame.CONFIG.LOGICAL_WIDTH, DynamoGame.CONFIG.LOGICAL_HEIGHT);
       ctx.restore();
 
-      this._drawTopStatusCards(ctx, P);
+      this._drawTopStatusCards(ctx, P, cal);
       this._drawPowerBusbars(ctx, P, balanced);
 
       // Motor A (Left) and Motor B (Right)
@@ -156,9 +169,9 @@
         subtitle: 'WEST TURBINE LINE',
         voltage: this.level.voltageA,
         target: stage.targetA,
+        error: cal.errorA,
+        isMatched: cal.motorACorrect,
         angle: this.level.motorAAngle,
-        balanced,
-        accent: P.cyan,
         P,
       });
 
@@ -171,39 +184,45 @@
         subtitle: 'EAST TURBINE LINE',
         voltage: this.level.voltageB,
         target: stage.targetB,
+        error: cal.errorB,
+        isMatched: cal.motorBCorrect,
         angle: this.level.motorBAngle,
-        balanced,
-        accent: '#38bdf8',
         P,
       });
 
       // Central Flywheel Potentiometer Console
-      this._drawCentralFlywheelConsole(ctx, P, stage, balanced);
+      this._drawCentralFlywheelConsole(ctx, P, stage, cal);
 
       // Stage Calibrated Banner
       if (this.level.stageBannerTimer > 0) {
-        this._drawStageBanner(ctx, P);
+        this._drawStageBanner(ctx);
       }
 
       // Beginner-friendly Tutorial Strip
       if (this.level.tutorialVisible) {
-        this._drawTutorialBanner(ctx, P);
+        this._drawTutorialBanner(ctx, P, cal);
       }
     }
 
-    _drawTopStatusCards(ctx, P) {
-      // 1. Score Card
-      this._drawCardShell(ctx, 32, 16, 210, 58, P.cyan);
+    _drawTopStatusCards(ctx, P, cal) {
+      // 1. Score & Live Accuracy Card
+      this._drawCardShell(ctx, 32, 16, 218, 58, P.cyan);
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('SCORE', 48, 36);
+      ctx.fillText('SCORE', 46, 35);
+
+      ctx.fillStyle = cal.isCorrect ? COLORS.greenLight : COLORS.redLight;
+      ctx.textAlign = 'right';
+      ctx.fillText(`ACC ${cal.accuracyPct}%`, 236, 35);
+
       ctx.fillStyle = P.textLight;
       ctx.font = 'bold 23px Consolas, monospace';
-      ctx.fillText(String(this.level.score).padStart(4, '0'), 48, 62);
+      ctx.textAlign = 'left';
+      ctx.fillText(String(this.level.score).padStart(4, '0'), 46, 62);
 
-      // 2. Progress + Total Constant Voltage Card
-      this._drawCardShell(ctx, 260, 16, 540, 58, '#22c55e');
+      // 2. Progress + Constant 100V Bus Card
+      this._drawCardShell(ctx, 266, 16, 534, 58, cal.isCorrect ? COLORS.green : COLORS.red);
       const completed = this.level.getCompletedCount();
       const totalStages = this.level.stages.length;
       const activeStageNum = Math.min(totalStages, this.level.stageIndex + 1);
@@ -211,25 +230,30 @@
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`CALIBRATION PROGRESS: STAGE ${activeStageNum} / ${totalStages}`, 276, 35);
+      ctx.fillText(`CALIBRATION STAGE ${activeStageNum} / ${totalStages}`, 282, 35);
 
       ctx.fillStyle = P.copperGlow;
       ctx.textAlign = 'right';
       ctx.fillText(`TOTAL BUS: ${this.level.totalVoltage} V (CONSTANT)`, 784, 35);
 
-      // 4 segmented stage bars
-      const segW = 118;
-      const segGap = 11;
+      const segW = 117;
+      const segGap = 10;
       for (let i = 0; i < totalStages; i++) {
-        const sx = 276 + i * (segW + segGap);
+        const sx = 282 + i * (segW + segGap);
         const sy = 46;
         const isDone = i < completed;
         const isCurrent = i === this.level.stageIndex && this.level.status === 'playing';
-        ctx.fillStyle = isDone ? '#22c55e' : isCurrent ? 'rgba(34, 211, 238, 0.35)' : '#1a2836';
+        ctx.fillStyle = isDone
+          ? COLORS.green
+          : isCurrent
+            ? cal.isCorrect
+              ? COLORS.greenSoft
+              : COLORS.redSoft
+            : '#1a2836';
         this._roundRect(ctx, sx, sy, segW, 14, 4);
         ctx.fill();
         if (isCurrent) {
-          ctx.strokeStyle = P.cyan;
+          ctx.strokeStyle = cal.isCorrect ? COLORS.green : COLORS.red;
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
@@ -240,16 +264,16 @@
       const mins = Math.floor(secs / 60);
       const rem = secs % 60;
       const timeStr = `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
-      const timerColor = secs <= 15 ? P.copperGlow : P.cyan;
+      const timerColor = secs <= 15 ? COLORS.red : P.cyan;
 
-      this._drawCardShell(ctx, 818, 16, 218, 58, timerColor);
+      this._drawCardShell(ctx, 816, 16, 220, 58, timerColor);
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('TRAINING TIMER', 834, 36);
+      ctx.fillText('TRAINING TIMER', 832, 36);
       ctx.fillStyle = timerColor;
       ctx.font = 'bold 24px Consolas, monospace';
-      ctx.fillText(timeStr, 834, 63);
+      ctx.fillText(timeStr, 832, 63);
 
       // 4. Tutorial Toggle Button
       const tb = this.tutorialBtn;
@@ -265,12 +289,11 @@
     }
 
     _drawPowerBusbars(ctx, P, balanced) {
-      const busColor = balanced ? '#22c55e' : P.cyan;
+      const busColor = balanced ? COLORS.green : COLORS.red;
       const ratioA = this.level.voltageA / this.level.totalVoltage;
       const ratioB = this.level.voltageB / this.level.totalVoltage;
 
       ctx.save();
-      // Left conduit: Central Flywheel -> Motor A
       ctx.strokeStyle = '#1f3042';
       ctx.lineWidth = 14;
       ctx.beginPath();
@@ -278,17 +301,12 @@
       ctx.lineTo(366, 240);
       ctx.moveTo(406, 274);
       ctx.lineTo(366, 274);
-      ctx.stroke();
-
-      // Right conduit: Central Flywheel -> Motor B
-      ctx.beginPath();
       ctx.moveTo(874, 240);
       ctx.lineTo(914, 240);
       ctx.moveTo(874, 274);
       ctx.lineTo(914, 274);
       ctx.stroke();
 
-      // Animated energy pulses flowing outward to Motor A & Motor B
       ctx.strokeStyle = busColor;
       ctx.lineWidth = 4;
       ctx.setLineDash([10, 14]);
@@ -307,18 +325,20 @@
     }
 
     _drawMotorUnit(ctx, cfg) {
-      const { x, y, w, h, title, subtitle, voltage, target, angle, balanced, accent, P } = cfg;
-      const isMatched = Math.abs(voltage - target) <= this.level.cfg.TOLERANCE_VOLTS;
-      const borderCol = isMatched ? '#22c55e' : P.panelBorder;
+      const { x, y, w, h, title, subtitle, voltage, target, error, isMatched, angle, P } = cfg;
+      const pulse = 0.65 + Math.sin(this.time * 5) * 0.35;
+      const stateColor = isMatched ? COLORS.green : COLORS.red;
+      const stateTextColor = isMatched ? COLORS.greenLight : COLORS.redLight;
+      const stateBg = isMatched ? COLORS.greenSoft : COLORS.redSoft;
 
       ctx.save();
-      this._drawCardShell(ctx, x, y, w, h, borderCol, 14);
+      this._drawCardShell(ctx, x, y, w, h, stateColor, 14);
 
       // Top status bar
-      ctx.fillStyle = isMatched ? '#22c55e' : accent;
+      ctx.fillStyle = stateColor;
       ctx.fillRect(x + 20, y + 2, w - 40, 3);
 
-      // Title & Status LED
+      // Title & Subtitle
       ctx.fillStyle = P.textLight;
       ctx.font = 'bold 17px "Segoe UI", Arial, sans-serif';
       ctx.textAlign = 'left';
@@ -328,33 +348,40 @@
       ctx.font = '11px Consolas, monospace';
       ctx.fillText(subtitle, x + 22, y + 52);
 
-      // Status Pill
-      const pillW = 92;
+      // Green Balanced / Red Warning Status Pill
+      const pillW = 104;
       const pillX = x + w - pillW - 18;
-      ctx.fillStyle = isMatched ? 'rgba(34, 197, 94, 0.18)' : 'rgba(15, 25, 36, 0.9)';
+      ctx.fillStyle = stateBg;
       this._roundRect(ctx, pillX, y + 20, pillW, 24, 5);
       ctx.fill();
-      ctx.strokeStyle = isMatched ? '#22c55e' : '#334c64';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = stateColor;
+      ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      ctx.fillStyle = isMatched ? '#86efac' : P.textMuted;
+      ctx.fillStyle = stateTextColor;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(isMatched ? 'MATCHED' : 'TUNING', pillX + pillW / 2, y + 36);
+      ctx.fillText(isMatched ? 'BALANCED' : `WARN ±${error}V`, pillX + pillW / 2, y + 36);
 
       // Rotating Dynamo Motor Graphic
       const rcx = x + w / 2;
       const rcy = y + 148;
       const radius = 64;
 
-      // Outer stator housing ring
+      // Outer warning/balanced halo
+      ctx.beginPath();
+      ctx.arc(rcx, rcy, radius + 18, 0, Math.PI * 2);
+      ctx.fillStyle = isMatched
+        ? `rgba(34, 197, 94, ${0.12 * pulse})`
+        : `rgba(239, 68, 68, ${0.1 * pulse})`;
+      ctx.fill();
+
       ctx.beginPath();
       ctx.arc(rcx, rcy, radius + 12, 0, Math.PI * 2);
       ctx.fillStyle = '#0d1620';
       ctx.fill();
       ctx.lineWidth = 4;
-      ctx.strokeStyle = isMatched ? '#22c55e' : '#2f465e';
+      ctx.strokeStyle = stateColor;
       ctx.stroke();
 
       // Copper stator poles
@@ -383,18 +410,18 @@
         ctx.restore();
       }
 
-      // Center illuminated core proportional to voltage
+      // Center core proportional to voltage
       ctx.beginPath();
       ctx.arc(0, 0, 22, 0, Math.PI * 2);
-      ctx.fillStyle = isMatched ? '#14532d' : '#162433';
+      ctx.fillStyle = isMatched ? '#14532d' : '#3b151a';
       ctx.fill();
       ctx.lineWidth = 3;
-      ctx.strokeStyle = isMatched ? '#4ade80' : accent;
+      ctx.strokeStyle = stateColor;
       ctx.stroke();
 
       ctx.beginPath();
       ctx.arc(0, 0, 8 + loadRatio * 7, 0, Math.PI * 2);
-      ctx.fillStyle = isMatched ? '#4ade80' : accent;
+      ctx.fillStyle = stateColor;
       ctx.globalAlpha = 0.45 + loadRatio * 0.55;
       ctx.fill();
       ctx.globalAlpha = 1;
@@ -405,7 +432,7 @@
       ctx.fillStyle = '#091118';
       this._roundRect(ctx, x + 20, readY, w - 40, 82, 8);
       ctx.fill();
-      ctx.strokeStyle = isMatched ? '#22c55e' : '#2a4055';
+      ctx.strokeStyle = stateColor;
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
@@ -414,11 +441,11 @@
       ctx.textAlign = 'left';
       ctx.fillText('CURRENT VOLTAGE', x + 34, readY + 24);
 
-      ctx.fillStyle = isMatched ? '#4ade80' : P.textLight;
+      ctx.fillStyle = stateTextColor;
       ctx.font = 'bold 30px Consolas, monospace';
       ctx.fillText(`${voltage} V`, x + 34, readY + 60);
 
-      // Target Voltage Display on right side of readout box
+      // Target Voltage Display
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'right';
@@ -428,7 +455,7 @@
       ctx.font = 'bold 24px Consolas, monospace';
       ctx.fillText(`${target} V`, x + w - 34, readY + 58);
 
-      // Horizontal Voltage Meter Bar with Target Marker
+      // Horizontal Voltage Meter Bar (0V .. 100V) with Target Marker
       const barX = x + 22;
       const barY = y + 336;
       const barW = w - 44;
@@ -442,11 +469,11 @@
       ctx.stroke();
 
       const fillW = Math.max(0, Math.min(barW, (voltage / this.level.totalVoltage) * barW));
-      ctx.fillStyle = isMatched ? '#22c55e' : accent;
+      ctx.fillStyle = stateColor;
       this._roundRect(ctx, barX + 2, barY + 2, Math.max(0, fillW - 4), barH - 4, 4);
       ctx.fill();
 
-      // Target tick marker on bar
+      // Target marker on bar
       const targetX = barX + (target / this.level.totalVoltage) * barW;
       ctx.fillStyle = P.copperGlow;
       ctx.fillRect(targetX - 2, barY - 6, 4, barH + 12);
@@ -465,16 +492,19 @@
       ctx.restore();
     }
 
-    _drawCentralFlywheelConsole(ctx, P, stage, balanced) {
+    _drawCentralFlywheelConsole(ctx, P, stage, cal) {
       const x = 406;
       const y = 110;
       const w = 468;
       const h = 446;
+      const balanced = cal.isCorrect;
+      const stateColor = balanced ? COLORS.green : COLORS.red;
+      const stateTextColor = balanced ? COLORS.greenLight : COLORS.redLight;
 
       ctx.save();
-      this._drawCardShell(ctx, x, y, w, h, balanced ? '#22c55e' : P.panelBorder, 14);
+      this._drawCardShell(ctx, x, y, w, h, stateColor, 14);
 
-      ctx.fillStyle = balanced ? '#22c55e' : P.cyan;
+      ctx.fillStyle = stateColor;
       ctx.fillRect(x + 26, y + 2, w - 52, 3);
 
       // Console Header
@@ -485,26 +515,26 @@
 
       ctx.fillStyle = P.textMuted;
       ctx.font = '11px Consolas, monospace';
-      ctx.fillText(`STAGE ${this.level.stageIndex + 1}: ${stage.label.toUpperCase()}`, x + w / 2, y + 50);
+      ctx.fillText(
+        `STAGE ${this.level.stageIndex + 1}: ${stage.label.toUpperCase()} (±${this.level.cfg.TOLERANCE_VOLTS}V TOL)`,
+        x + w / 2,
+        y + 50
+      );
 
       // Central Spinning Flywheel
       const fcx = x + w / 2;
       const fcy = y + 150;
       const fR = 76;
 
-      // Flywheel outer glow when balanced
-      if (balanced) {
-        ctx.beginPath();
-        ctx.arc(fcx, fcy, fR + 12, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(34, 197, 94, 0.16)';
-        ctx.fill();
-      }
+      ctx.beginPath();
+      ctx.arc(fcx, fcy, fR + 12, 0, Math.PI * 2);
+      ctx.fillStyle = balanced ? 'rgba(34, 197, 94, 0.16)' : 'rgba(239, 68, 68, 0.1)';
+      ctx.fill();
 
       ctx.save();
       ctx.translate(fcx, fcy);
       ctx.rotate(this.level.flywheelAngle);
 
-      // Heavy outer rim
       ctx.beginPath();
       ctx.arc(0, 0, fR, 0, Math.PI * 2);
       ctx.fillStyle = '#182430';
@@ -515,11 +545,10 @@
 
       ctx.beginPath();
       ctx.arc(0, 0, fR + 7, 0, Math.PI * 2);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = balanced ? '#4ade80' : P.cyan;
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = stateColor;
       ctx.stroke();
 
-      // 6 Flywheel spokes
       ctx.strokeStyle = '#4e6c88';
       ctx.lineWidth = 9;
       for (let i = 0; i < 6; i++) {
@@ -530,7 +559,6 @@
         ctx.stroke();
       }
 
-      // Copper inner hub
       ctx.beginPath();
       ctx.arc(0, 0, 22, 0, Math.PI * 2);
       ctx.fillStyle = P.copper;
@@ -567,10 +595,10 @@
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      // Tick marks along slider track
-      for (let i = 0; i <= 12; i++) {
-        const tx = tr.x + (i / 12) * tr.w;
-        const major = i % 3 === 0;
+      // Tick marks along slider track (10% increments)
+      for (let i = 0; i <= 10; i++) {
+        const tx = tr.x + (i / 10) * tr.w;
+        const major = i % 5 === 0;
         ctx.strokeStyle = '#3a536b';
         ctx.lineWidth = major ? 2 : 1;
         ctx.beginPath();
@@ -583,7 +611,7 @@
       const targetRatio = 1 - stage.targetA / this.level.totalVoltage;
       const tolRatio = this.level.cfg.TOLERANCE_VOLTS / this.level.totalVoltage;
       const zoneX = tr.x + Math.max(0, targetRatio - tolRatio) * tr.w;
-      const zoneW = Math.min(tr.w, tolRatio * 2 * tr.w);
+      const zoneW = Math.max(10, Math.min(tr.w, tolRatio * 2 * tr.w));
 
       ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
       this._roundRect(ctx, zoneX, tr.y + 2, zoneW, tr.h - 4, 4);
@@ -592,7 +620,7 @@
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      // Movable Slider Thumb
+      // Movable Slider Thumb (clamped strictly inside track bounds)
       const thumb = this.getSliderThumbCenter();
       const thumbW = 30;
       const thumbH = 44;
@@ -603,61 +631,62 @@
       this._roundRect(ctx, tx, ty, thumbW, thumbH, 7);
       ctx.fill();
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = balanced ? '#4ade80' : this.isDraggingSlider || this.isHoveringSlider ? P.cyan : '#627d98';
+      ctx.strokeStyle = balanced
+        ? COLORS.green
+        : this.isDraggingSlider || this.isHoveringSlider
+          ? P.cyan
+          : COLORS.red;
       ctx.stroke();
 
-      // Center grip notch on slider thumb
-      ctx.fillStyle = balanced ? '#4ade80' : P.copperGlow;
+      ctx.fillStyle = balanced ? COLORS.greenLight : P.copperGlow;
       this._roundRect(ctx, thumb.x - 2, ty + 8, 4, thumbH - 16, 2);
       ctx.fill();
 
-      // Fine adjustment buttons & Ratio readout
-      this._drawSmallButton(ctx, this.minusBtn, '◀ -2%', this.hoveredButton === 'minus', P);
-      this._drawSmallButton(ctx, this.plusBtn, '+2% ▶', this.hoveredButton === 'plus', P);
+      // Fine adjustment buttons (1V steps) & Voltage Split Readout
+      this._drawSmallButton(ctx, this.minusBtn, '◀ -1V', this.hoveredButton === 'minus', P);
+      this._drawSmallButton(ctx, this.plusBtn, '+1V ▶', this.hoveredButton === 'plus', P);
 
       ctx.fillStyle = P.textSecondary;
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.textAlign = 'center';
-      const pctA = Math.round((this.level.voltageA / this.level.totalVoltage) * 100);
-      const pctB = 100 - pctA;
-      ctx.fillText(`SPLIT: ${pctA}% A  /  ${pctB}% B`, x + w / 2, 480);
+      ctx.fillText(`BUS SPLIT: ${this.level.voltageA}V A  /  ${this.level.voltageB}V B`, x + w / 2, 480);
 
-      // Lock-In Calibration Feedback Bar
-      const lockX = x + 48;
+      // Lock-In / Warning Status Bar
+      const lockX = x + 42;
       const lockY = 504;
-      const lockW = w - 96;
+      const lockW = w - 84;
       const lockH = 34;
 
-      ctx.fillStyle = '#091118';
+      ctx.fillStyle = balanced ? '#071c12' : '#1f0d11';
       this._roundRect(ctx, lockX, lockY, lockW, lockH, 7);
       ctx.fill();
-      ctx.strokeStyle = balanced ? '#22c55e' : '#283d52';
+      ctx.strokeStyle = stateColor;
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
       const holdPct = this.level.getHoldProgress();
       if (holdPct > 0) {
-        ctx.fillStyle = balanced ? 'rgba(34, 197, 94, 0.35)' : 'rgba(34, 211, 238, 0.2)';
+        ctx.fillStyle = COLORS.greenSoft;
         this._roundRect(ctx, lockX + 2, lockY + 2, (lockW - 4) * holdPct, lockH - 4, 5);
         ctx.fill();
       }
 
-      ctx.fillStyle = balanced ? '#86efac' : P.textMuted;
+      ctx.fillStyle = stateTextColor;
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.textAlign = 'center';
       const statusLabel = balanced
-        ? `TARGET MATCHED — LOCKING IN ${Math.round(holdPct * 100)}%`
-        : 'ALIGN SLIDER WITH TARGET ZONE';
+        ? `BALANCED (${cal.accuracyPct}% ACC) — LOCKING IN ${Math.round(holdPct * 100)}%`
+        : `WARNING: IMBALANCE (±${cal.maxError}V OFF TARGET)`;
       ctx.fillText(statusLabel, x + w / 2, lockY + 21);
 
       ctx.restore();
     }
 
-    _drawStageBanner(ctx, P) {
+    _drawStageBanner(ctx) {
       const alpha = Math.min(1, this.level.stageBannerTimer);
       ctx.save();
       ctx.globalAlpha = alpha;
-      const bw = 380;
+      const bw = 430;
       const bh = 42;
       const bx = (DynamoGame.CONFIG.LOGICAL_WIDTH - bw) / 2;
       const by = 84;
@@ -670,13 +699,13 @@
       ctx.stroke();
 
       ctx.fillStyle = '#ecfdf5';
-      ctx.font = 'bold 15px Consolas, monospace';
+      ctx.font = 'bold 14px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(this.level.stageBannerText, bx + bw / 2, by + 26);
       ctx.restore();
     }
 
-    _drawTutorialBanner(ctx, P) {
+    _drawTutorialBanner(ctx, P, cal) {
       const bx = 56;
       const by = 576;
       const bw = 1168;
@@ -688,31 +717,30 @@
       ctx.fillStyle = P.cyan;
       ctx.font = 'bold 13px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('TRAINING GUIDE // HOW TO BALANCE VOLTAGE', bx + 20, by + 26);
+      ctx.fillText('TRAINING GUIDE // 100V VOLTAGE CALIBRATION SYSTEM', bx + 20, by + 26);
 
       ctx.fillStyle = P.textLight;
       ctx.font = '14px "Segoe UI", Arial, sans-serif';
       ctx.fillText(
-        '1. Drag the central slider (or press ← / → Arrow Keys) to split the constant 240 V power between Motor A and Motor B.',
+        '1. Drag the slider (or press ← / → Arrow Keys, hold Shift for 5V jumps) to split the constant 100 V bus across Motor A & B.',
         bx + 20,
         by + 52
       );
       ctx.fillText(
-        '2. Match both Target Voltages within ±5 V and hold steady for 1 second to complete each of the 4 calibration stages.',
+        `2. Match both Target Voltages within ±${this.level.cfg.TOLERANCE_VOLTS} V to clear red warnings and earn higher accuracy score bonuses.`,
         bx + 20,
         by + 74
       );
 
-      // Live adaptive beginner hint
       const hint = this.level.getDirectionHint();
-      let hintText = 'LIVE HINT: Target matched! Hold the slider steady to lock in this stage.';
-      let hintColor = '#4ade80';
+      let hintText = `LIVE STATUS: Balanced at ${cal.accuracyPct}% accuracy! Hold steady to lock in.`;
+      let hintColor = COLORS.greenLight;
       if (hint === 'left') {
-        hintText = 'LIVE HINT: Motor A needs more voltage — move the slider LEFT (←).';
-        hintColor = P.copperGlow;
+        hintText = `LIVE WARNING: Motor A needs +${cal.errorA} V — move the slider LEFT (←).`;
+        hintColor = COLORS.redLight;
       } else if (hint === 'right') {
-        hintText = 'LIVE HINT: Motor B needs more voltage — move the slider RIGHT (→).';
-        hintColor = P.copperGlow;
+        hintText = `LIVE WARNING: Motor B needs +${cal.errorB} V — move the slider RIGHT (→).`;
+        hintColor = COLORS.redLight;
       }
 
       ctx.fillStyle = hintColor;

@@ -48,7 +48,8 @@
         }),
         this.input.on('keydown', (evt) => {
           if (this.state.instructionsOpen || this.trainingLevel.status !== 'playing') return;
-          const step = this.trainingLevel.cfg.SLIDER_STEP;
+          const baseStep = this.trainingLevel.cfg.SLIDER_STEP;
+          const step = evt.originalEvent?.shiftKey ? baseStep * 5 : baseStep;
           const key = evt.key;
           const isRepeat = Boolean(evt.originalEvent && evt.originalEvent.repeat);
 

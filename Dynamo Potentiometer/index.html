@@ -122,8 +122,9 @@
       </div>
 
       <div class="hud-center">
-        <span class="status-led status-led--green" aria-hidden="true"></span>
-        <span class="hud-status-text">TRAINING STATION &mdash; VOLTAGE BALANCE</span>
+        <span id="hud-status-led" class="status-led status-led--red" aria-hidden="true"></span>
+        <span id="hud-status-text" class="hud-status-text hud-status-text--warning">A: 50V | B: 50V | ACC: 85% &mdash;
+          IMBALANCE WARNING</span>
       </div>
 
       <div class="hud-right">
@@ -160,19 +161,20 @@
           </div>
 
           <div class="instruction-block">
-            <h3>2. Level 1: Training Station Controls</h3>
+            <h3>2. Level 1: 100V Voltage Calibration Controls</h3>
             <p>
               Use your <strong>Mouse</strong> (drag the central potentiometer slider or click along the track)
-              or <strong>Keyboard Arrow Keys</strong> (<code>&larr;</code> / <code>&rarr;</code>) to distribute the
-              constant <code>240 V</code> bus between <strong>Motor A</strong> and <strong>Motor B</strong>.
+              or <strong>Keyboard Arrow Keys</strong> (<code>&larr;</code> / <code>&rarr;</code> for 1V steps, hold
+              <code>Shift</code> for 5V jumps) to split the constant <code>100 V</code> bus between
+              <strong>Motor A</strong> and <strong>Motor B</strong>.
             </p>
           </div>
 
           <div class="instruction-block">
-            <h3>3. Calibration Objective</h3>
+            <h3>3. Accuracy &amp; Calibration Objective</h3>
             <p>
-              Match both target voltages within <code>&plusmn;5 V</code> and hold steady for 1 second across
-              all 4 training stages before the timer expires.
+              Match both target voltages within <code>&plusmn;2 V</code> to switch red warning indicators to green
+              balanced status. Higher calibration accuracy awards bonus score points across all 4 stages.
             </p>
           </div>
         </div>
@@ -213,7 +215,7 @@
             <span id="result-time" class="result-stat-value">0s left</span>
           </div>
           <div class="result-stat">
-            <span class="result-stat-label">TIME BONUS</span>
+            <span class="result-stat-label">ACCURACY + TIME BONUS</span>
             <span id="result-bonus" class="result-stat-value result-stat-value--amber">+0</span>
           </div>
         </div>
@@ -237,6 +239,7 @@
   <script defer src="src/core/InputManager.js"></script>
   <script defer src="src/scenes/BaseScene.js"></script>
   <script defer src="src/renderers/HydroStationRenderer.js"></script>
+  <script defer src="src/systems/VoltageCalibrationSystem.js"></script>
   <script defer src="src/levels/TrainingStationLevel.js"></script>
   <script defer src="src/renderers/TrainingStationRenderer.js"></script>
   <script defer src="src/ui/PotentiometerPanel.js"></script>

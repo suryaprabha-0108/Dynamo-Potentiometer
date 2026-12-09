@@ -29,6 +29,8 @@
         btnCloseInstructions: document.getElementById('btn-close-instructions'),
         btnConfirmInstructions: document.getElementById('btn-confirm-instructions'),
         hudSectorName: document.getElementById('hud-sector-name'),
+        hudStatusLed: document.getElementById('hud-status-led'),
+        hudStatusText: document.getElementById('hud-status-text'),
       };
 
       this._bindEvents();
@@ -71,6 +73,26 @@
 
       this.eventBus.on('state:screenChanged', () => this._syncUI());
       this.eventBus.on('state:instructionsChanged', () => this._syncUI());
+      this.eventBus.on('training:telemetryUpdated', (telemetry) => this._updateHudTelemetry(telemetry));
+    }
+
+    _updateHudTelemetry(telemetry) {
+      if (!telemetry) return;
+      const isBalanced = Boolean(telemetry.calibration?.isCorrect);
+      const acc = telemetry.calibration?.accuracyPct ?? 0;
+
+      if (this.els.hudStatusLed) {
+        this.els.hudStatusLed.classList.toggle('status-led--green', isBalanced);
+        this.els.hudStatusLed.classList.toggle('status-led--red', !isBalanced);
+      }
+
+      if (this.els.hudStatusText) {
+        this.els.hudStatusText.classList.toggle('hud-status-text--balanced', isBalanced);
+        this.els.hudStatusText.classList.toggle('hud-status-text--warning', !isBalanced);
+        const stateLabel = isBalanced ? 'BALANCED' : 'IMBALANCE WARNING';
+        this.els.hudStatusText.textContent =
+          `A: ${telemetry.voltageA}V | B: ${telemetry.voltageB}V | ACC: ${acc}% — ${stateLabel}`;
+      }
     }
 
     _syncUI() {
