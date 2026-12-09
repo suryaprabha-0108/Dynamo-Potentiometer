@@ -243,8 +243,8 @@
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('0 Ω', cx - 92, cy + 92);
-      ctx.fillText('100 Ω', cx + 94, cy + 92);
+      ctx.fillText('0 Ω', cx - 102, cy + 106);
+      ctx.fillText('100 Ω', cx + 104, cy + 106);
 
       // Track background arc
       ctx.beginPath();

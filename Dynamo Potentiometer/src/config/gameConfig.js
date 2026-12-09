@@ -9,8 +9,8 @@
 
   DynamoGame.CONFIG = Object.freeze({
     GAME_TITLE: 'DYNAMO POTENTIOMETER',
-    VERSION: '0.1.0',
-    PHASE: '1/30',
+    VERSION: '0.2.0',
+    PHASE: '2/30',
     LOGICAL_WIDTH: 1280,
     LOGICAL_HEIGHT: 720,
     POTENTIOMETER: Object.freeze({
@@ -44,50 +44,64 @@
   });
 
   /**
-   * 5 planned hydroelectric facility sectors.
-   * All sectors remain locked in the Level Selection menu during Phase 1;
-   * "Start Game" opens the initial Sector 01 preview scene.
+   * 5 hydroelectric facility levels.
+   * Phase 2/30: Level 1 (Training Station) is unlocked; Levels 2-5 remain locked.
    */
   DynamoGame.LEVELS_CONFIG = Object.freeze([
     {
       id: 1,
-      code: 'SEC-01',
-      name: 'Intake Hall',
-      subtitle: 'Base Flow Calibration',
-      locked: true,
-      phaseTarget: 'Phase 2+',
+      code: 'LEVEL 01',
+      name: 'Training Station',
+      subtitle: 'Single-Unit Calibration',
+      description:
+        'Learn foundational potentiometer tuning in the primary intake bay under steady river flow.',
+      difficulty: 'CALIBRATION',
+      themeId: 'training',
+      locked: false,
     },
     {
       id: 2,
-      code: 'SEC-02',
-      name: 'Surge Shaft',
-      subtitle: 'Pressure Fluctuations',
+      code: 'LEVEL 02',
+      name: 'Twin Motor Challenge',
+      subtitle: 'Dual Dynamo Sync',
+      description:
+        'Balance load distribution across two coupled hydroelectric generators without tripping phase breakers.',
+      difficulty: 'MODERATE',
+      themeId: 'twin-motor',
       locked: true,
-      phaseTarget: 'Future Phase',
     },
     {
       id: 3,
-      code: 'SEC-03',
-      name: 'Twin Pelton Bay',
-      subtitle: 'Dual Load Balancing',
+      code: 'LEVEL 03',
+      name: 'Foggy Turbine',
+      subtitle: 'Low-Visibility Telemetry',
+      description:
+        'Navigate dense spillway mist and fluctuating intake pressure using precision instrument readouts.',
+      difficulty: 'CHALLENGING',
+      themeId: 'foggy',
       locked: true,
-      phaseTarget: 'Future Phase',
     },
     {
       id: 4,
-      code: 'SEC-04',
-      name: 'Step-Up Yard',
-      subtitle: 'High-Voltage Sync',
+      code: 'LEVEL 04',
+      name: 'Backspin Crisis',
+      subtitle: 'Reverse Torque Surge',
+      description:
+        'Counter sudden penstock backflow and stabilize runaway turbine rotation before coil overheating.',
+      difficulty: 'CRITICAL',
+      themeId: 'backspin',
       locked: true,
-      phaseTarget: 'Future Phase',
     },
     {
       id: 5,
-      code: 'SEC-05',
-      name: 'Spillway Core',
-      subtitle: 'Peak Flood Dispatch',
+      code: 'LEVEL 05',
+      name: 'Final Power Restoration',
+      subtitle: 'Full Grid Black-Start',
+      description:
+        'Synchronize the entire hydroelectric dam core to restore regional grid voltage under peak flood load.',
+      difficulty: 'EXTREME',
+      themeId: 'restoration',
       locked: true,
-      phaseTarget: 'Future Phase',
     },
   ]);
 })(window);

@@ -14,7 +14,7 @@
       this.eventBus = eventBus;
       const potConfig = DynamoGame.CONFIG.POTENTIOMETER;
 
-      this.screen = 'menu'; // 'menu' | 'game'
+      this.screen = 'menu'; // 'menu' | 'levelSelect' | 'game'
       this.activeLevelId = 1;
       this.instructionsOpen = false;
       this.resistanceOhms = potConfig.DEFAULT_OHMS;
@@ -22,12 +22,32 @@
 
     /**
      * Transition between top-level screens.
-     * @param {'menu'|'game'} screen
+     * @param {'menu'|'levelSelect'|'game'} screen
      */
     setScreen(screen) {
       if (this.screen === screen) return;
       this.screen = screen;
       this.eventBus.emit('state:screenChanged', { screen });
+    }
+
+    /**
+     * Attempt to launch a level by ID; blocks locked levels.
+     * @param {number} levelId
+     * @returns {boolean} True if level is unlocked and entered
+     */
+    startLevel(levelId) {
+      const level = DynamoGame.LEVELS_CONFIG.find((item) => item.id === levelId);
+      if (!level) return false;
+
+      if (level.locked) {
+        this.eventBus.emit('level:lockedAttempt', { level });
+        return false;
+      }
+
+      this.activeLevelId = level.id;
+      this.eventBus.emit('state:levelSelected', { level });
+      this.setScreen('game');
+      return true;
     }
 
     /**

@@ -17,6 +17,7 @@
     const state = new DynamoGame.GameState(eventBus);
     const engine = new DynamoGame.GameEngine(canvas, state, eventBus);
     const menuController = new DynamoGame.MenuController(state, eventBus);
+    const levelSelectController = new DynamoGame.LevelSelectController(state, eventBus);
 
     // Recalculate viewport framing when switching between Menu and Game HUD
     eventBus.on('state:screenChanged', () => {
@@ -31,6 +32,7 @@
       state,
       engine,
       menuController,
+      levelSelectController,
     };
   }
 

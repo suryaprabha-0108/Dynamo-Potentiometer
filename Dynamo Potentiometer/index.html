@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Dynamo Potentiometer — Hydroelectric Control Simulation</title>
   <link rel="stylesheet" href="styles/main.css" />
 </head>
+
 <body>
   <div id="app-shell" class="app-shell">
     <!-- Persistent 2D Game Canvas (also renders subtle ambient backdrop in menu) -->
@@ -32,8 +34,12 @@
 
         <div class="menu-actions">
           <button id="btn-start-game" class="btn btn--primary" type="button">
-            <span class="btn-icon" aria-hidden="true">▶</span>
+            <span class="btn-icon" aria-hidden="true">&#9654;</span>
             <span>Start Game</span>
+          </button>
+          <button id="btn-level-select" class="btn btn--secondary" type="button">
+            <span class="btn-icon" aria-hidden="true">&#9776;</span>
+            <span>Level Selection</span>
           </button>
           <button id="btn-instructions" class="btn btn--secondary" type="button">
             <span class="btn-icon" aria-hidden="true">?</span>
@@ -41,29 +47,73 @@
           </button>
         </div>
 
-        <!-- Level Selection Section (5 planned levels; locked for Phase 1 foundation) -->
-        <section class="level-select-section" aria-labelledby="level-select-heading">
-          <div class="section-header">
-            <h2 id="level-select-heading" class="section-title">Turbine Sector Selection</h2>
-            <span class="phase-tag">Phase 1/30 Foundation</span>
-          </div>
-          <div id="level-grid" class="level-grid" role="list">
-            <!-- Populated dynamically from LEVELS_CONFIG -->
-          </div>
+          <!-- Station Sector Status Summary -->
+          <section class="station-overview" aria-label="Station Readiness Overview">
+            <div class="section-header">
+              <h2 class="section-title">Turbine Sector Status</h2>
+              <span class="phase-tag">Phase 2/30 &bull; Level Selection</span>
+            </div>
+              <div class="overview-row">
+                <div class="overview-stat">
+                  <span class="overview-label">UNLOCKED SECTOR</span>
+                  <span class="overview-value overview-value--cyan">Level 1 &mdash; Training Station</span>
+                </div>
+                <div class="overview-stat">
+                  <span class="overview-label">LOCKED SECTORS</span>
+                  <span class="overview-value">Levels 2&ndash;5 Offline</span>
+                </div>
+                <button id="btn-overview-levels" class="btn btn--hud" type="button">
+                  View All 5 Levels &rarr;
+                </button>
+              </div>
+          </section>
+
+          <footer class="menu-footer">
+            <span>SYSTEM BUILD v0.2.0</span>
+            <span>1 OF 5 SECTORS UNLOCKED // PHASE 2 READY</span>
+          </footer>
         </section>
+    </main>
+
+    <!-- Dedicated Level Selection Screen -->
+    <section id="level-select-screen" class="screen-overlay" aria-label="Level Selection" aria-hidden="true">
+      <div class="menu-backdrop-grid" aria-hidden="true"></div>
+
+      <div class="level-select-panel" role="region" aria-labelledby="level-screen-title">
+        <header class="level-screen-header">
+          <div class="level-screen-title-group">
+            <div class="station-badge">
+              <span class="status-led status-led--green" aria-hidden="true"></span>
+              <span>HYDROELECTRIC GRID // SECTOR DIRECTORY</span>
+            </div>
+            <h2 id="level-screen-title" class="level-screen-title">Select Turbine Sector</h2>
+          </div>
+
+          <button id="btn-level-back-menu" class="btn btn--secondary btn--compact" type="button">
+            &larr; Back to Main Menu
+          </button>
+        </header>
+
+        <p id="level-feedback" class="level-feedback" role="status" aria-live="polite">
+          Select an unlocked turbine sector to enter the hydroelectric control room.
+        </p>
+
+        <div id="level-grid" class="level-grid" role="list">
+          <!-- Populated dynamically with 5 unique level cards from LEVELS_CONFIG -->
+        </div>
 
         <footer class="menu-footer">
-          <span>SYSTEM BUILD v0.1.0</span>
-          <span>5 SECTORS PLANNED // FOUNDATION READY</span>
+          <span>SYSTEM BUILD v0.2.0</span>
+          <span>PHASE 2/30 // LEVEL SELECTION SYSTEM</span>
         </footer>
-      </section>
-    </main>
+      </div>
+    </section>
 
     <!-- In-Game Minimal Top HUD -->
     <header id="game-hud" class="game-hud hidden" aria-label="Station HUD">
       <div class="hud-left">
         <button id="btn-back-menu" class="btn btn--hud" type="button" title="Return to Main Menu">
-          ← Menu
+          &larr; Menu
         </button>
         <div class="hud-sector">
           <span class="hud-label">ACTIVE SECTOR</span>
@@ -73,10 +123,13 @@
 
       <div class="hud-center">
         <span class="status-led status-led--green" aria-hidden="true"></span>
-        <span class="hud-status-text">STATION ONLINE — PHASE 1 PREVIEW</span>
+        <span class="hud-status-text">STATION ONLINE &mdash; PHASE 2 PREVIEW</span>
       </div>
 
       <div class="hud-right">
+        <button id="btn-hud-levels" class="btn btn--hud" type="button">
+          Levels
+        </button>
         <button id="btn-hud-instructions" class="btn btn--hud" type="button">
           Instructions
         </button>
@@ -84,7 +137,8 @@
     </header>
 
     <!-- Instructions Modal -->
-    <div id="instructions-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div id="instructions-modal" class="modal-overlay hidden" role="dialog" aria-modal="true"
+      aria-labelledby="modal-title">
       <div class="modal-card">
         <header class="modal-header">
           <div>
@@ -116,7 +170,8 @@
           <div class="instruction-block">
             <h3>3. Development Roadmap</h3>
             <p>
-              This is <strong>Phase 1 of 30</strong>: the core 2D canvas engine, industrial hydroelectric station backdrop,
+              This is <strong>Phase 1 of 30</strong>: the core 2D canvas engine, industrial hydroelectric station
+              backdrop,
               and foundational potentiometer control panel. Full turbine physics, power grid targets, and 5 playable
               sectors will unlock across upcoming phases.
             </p>
@@ -143,7 +198,9 @@
   <script defer src="src/scenes/MenuBackdropScene.js"></script>
   <script defer src="src/scenes/StationScene.js"></script>
   <script defer src="src/ui/MenuController.js"></script>
+  <script defer src="src/ui/LevelSelectController.js"></script>
   <script defer src="src/core/GameEngine.js"></script>
   <script defer src="src/main.js"></script>
 </body>
+
 </html>

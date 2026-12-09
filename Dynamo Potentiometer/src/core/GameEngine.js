@@ -37,8 +37,10 @@
         input: this.input,
       };
 
+      const backdropScene = new DynamoGame.MenuBackdropScene(sceneContext);
       this.scenes = {
-        menu: new DynamoGame.MenuBackdropScene(sceneContext),
+        menu: backdropScene,
+        levelSelect: backdropScene,
         game: new DynamoGame.StationScene(sceneContext),
       };
 

@@ -1,5 +1,5 @@
 /**
- * Controls DOM overlays: Main Menu, Level Selection grid, HUD, and Instructions modal.
+ * Controls DOM overlays: Main Menu, HUD, and Instructions modal.
  */
 (function (global) {
   'use strict';
@@ -18,10 +18,12 @@
       this.els = {
         mainMenu: document.getElementById('main-menu'),
         gameHud: document.getElementById('game-hud'),
-        levelGrid: document.getElementById('level-grid'),
         btnStartGame: document.getElementById('btn-start-game'),
+        btnLevelSelect: document.getElementById('btn-level-select'),
+        btnOverviewLevels: document.getElementById('btn-overview-levels'),
         btnInstructions: document.getElementById('btn-instructions'),
         btnBackMenu: document.getElementById('btn-back-menu'),
+        btnHudLevels: document.getElementById('btn-hud-levels'),
         btnHudInstructions: document.getElementById('btn-hud-instructions'),
         instructionsModal: document.getElementById('instructions-modal'),
         btnCloseInstructions: document.getElementById('btn-close-instructions'),
@@ -29,40 +31,19 @@
         hudSectorName: document.getElementById('hud-sector-name'),
       };
 
-      this._renderLevelCards();
       this._bindEvents();
       this._syncUI();
     }
 
-    _renderLevelCards() {
-      const container = this.els.levelGrid;
-      if (!container) return;
-      container.innerHTML = '';
-
-      for (const level of DynamoGame.LEVELS_CONFIG) {
-        const card = document.createElement('div');
-        card.className = 'level-card level-card--locked';
-        card.setAttribute('role', 'listitem');
-        card.setAttribute('aria-disabled', 'true');
-        card.title = `${level.code}: ${level.name} (Locked in Phase 1)`;
-
-        card.innerHTML = `
-          <div class="level-card-top">
-            <span>${level.code}</span>
-            <span class="level-lock-badge" aria-label="Locked">🔒 LOCKED</span>
-          </div>
-          <div class="level-card-title">${level.name}</div>
-          <div class="level-card-meta">${level.subtitle}</div>
-        `;
-
-        container.appendChild(card);
-      }
-    }
-
     _bindEvents() {
       this.els.btnStartGame?.addEventListener('click', () => {
-        this.state.setScreen('game');
+        this.state.startLevel(1);
       });
+
+      const openLevelSelect = () => this.state.setScreen('levelSelect');
+      this.els.btnLevelSelect?.addEventListener('click', openLevelSelect);
+      this.els.btnOverviewLevels?.addEventListener('click', openLevelSelect);
+      this.els.btnHudLevels?.addEventListener('click', openLevelSelect);
 
       this.els.btnBackMenu?.addEventListener('click', () => {
         this.state.setScreen('menu');
@@ -93,10 +74,12 @@
     }
 
     _syncUI() {
+      const isMenu = this.state.screen === 'menu';
       const inGame = this.state.screen === 'game';
 
       if (this.els.mainMenu) {
-        this.els.mainMenu.classList.toggle('screen-overlay--active', !inGame);
+        this.els.mainMenu.classList.toggle('screen-overlay--active', isMenu);
+        this.els.mainMenu.setAttribute('aria-hidden', isMenu ? 'false' : 'true');
       }
 
       if (this.els.gameHud) {
@@ -110,7 +93,7 @@
       if (this.els.hudSectorName) {
         const active = DynamoGame.LEVELS_CONFIG.find((l) => l.id === this.state.activeLevelId);
         if (active) {
-          this.els.hudSectorName.textContent = `Sector 0${active.id}: ${active.name}`;
+          this.els.hudSectorName.textContent = `Level ${active.id}: ${active.name}`;
         }
       }
     }
