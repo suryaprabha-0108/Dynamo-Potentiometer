@@ -1,8 +1,8 @@
 /**
  * Gameplay model for Level 1: Training Station.
- * Integrates VoltageCalibrationSystem (100V constant bus), PowerStabilitySystem,
- * PowerSurgeSystem (random warnings, voltage spikes, recovery bonus & penalties),
- * 5 timed challenges, and persistent best score storage.
+ * Progresses through 5 standard voltage calibration challenges followed by the
+ * Final Master Challenge (combining extreme targets, stability, and controlled surges),
+ * then unlocks Level 2 and persists best scores to local storage.
  */
 (function (global) {
   'use strict';
@@ -20,6 +20,7 @@
       this.storage = storage || new DynamoGame.StorageManager();
       this.audio = audio || new DynamoGame.AudioManager();
       this.cfg = DynamoGame.CONFIG.TRAINING_LEVEL;
+      this.masterCfg = this.cfg.MASTER_CHALLENGE;
       const surgeCfg = this.cfg.SURGE;
 
       this.calibrationSystem = new DynamoGame.VoltageCalibrationSystem({
@@ -60,6 +61,12 @@
       this.stages = this.cfg.STAGES;
       this.stageIndex = 0;
 
+      // Final Master Challenge state
+      this.isMasterChallenge = false;
+      this.masterStages = this.masterCfg.STAGES;
+      this.masterStageIndex = 0;
+      this.masterTimeRemaining = this.masterCfg.TIME_LIMIT_SEC;
+
       this.score = 0;
       this.bestScore = this.storage.getBestScore(1);
       this.accuracyBonusTotal = 0;
@@ -81,7 +88,7 @@
       this.tutorialVisible = true;
       this.stageBannerTimer = 0;
       this.stageBannerText = '';
-      this.stageBannerTone = 'success'; // 'success' | 'warning' | 'danger'
+      this.stageBannerTone = 'success'; // 'success' | 'warning' | 'danger' | 'master'
 
       this.flywheelAngle = 0;
       this.motorAAngle = 0;
@@ -92,27 +99,43 @@
     }
 
     getCurrentStage() {
+      if (this.isMasterChallenge) {
+        return this.masterStages[Math.min(this.masterStageIndex, this.masterStages.length - 1)];
+      }
       return this.stages[Math.min(this.stageIndex, this.stages.length - 1)];
     }
 
     getCompletedCount() {
-      return this.status === 'completed' ? this.stages.length : this.stageIndex;
+      if (this.isMasterChallenge || this.status === 'completed') {
+        return this.stages.length;
+      }
+      return this.stageIndex;
     }
 
-    getProgressRatio() {
-      return this.getCompletedCount() / this.stages.length;
+    getMasterCompletedCount() {
+      if (!this.isMasterChallenge) return 0;
+      return this.status === 'completed' ? this.masterStages.length : this.masterStageIndex;
+    }
+
+    getHoldDuration() {
+      return this.isMasterChallenge ? this.masterCfg.HOLD_DURATION_SEC : this.cfg.HOLD_DURATION_SEC;
     }
 
     getHoldProgress() {
-      return Math.min(1, this.holdElapsed / this.cfg.HOLD_DURATION_SEC);
+      return Math.min(1, this.holdElapsed / this.getHoldDuration());
+    }
+
+    getActiveTimeRemaining() {
+      return this.isMasterChallenge ? this.masterTimeRemaining : this.timeRemaining;
     }
 
     isLowTimeWarning() {
-      return (
-        this.status === 'playing' &&
-        this.timeRemaining > 0 &&
-        this.timeRemaining <= this.cfg.LOW_TIME_WARNING_SEC
-      );
+      if (this.status !== 'playing') return false;
+      const activeTime = this.getActiveTimeRemaining();
+      const threshold = this.isMasterChallenge
+        ? this.masterCfg.LOW_TIME_WARNING_SEC
+        : this.cfg.LOW_TIME_WARNING_SEC;
+      return activeTime > 0 && activeTime <= threshold;
     }
 
     /**
@@ -195,10 +218,14 @@
         stabilityBonusTotal: this.stabilityBonusTotal,
         surgeBonusTotal: this.surgeBonusTotal,
         surgePenaltyTotal: this.surgePenaltyTotal,
+        isMasterChallenge: this.isMasterChallenge,
         stageNumber: Math.min(this.stages.length, this.stageIndex + 1),
         completedCount: this.getCompletedCount(),
         totalStages: this.stages.length,
-        timeRemaining: Math.ceil(this.timeRemaining),
+        masterStageNumber: Math.min(this.masterStages.length, this.masterStageIndex + 1),
+        masterCompletedCount: this.getMasterCompletedCount(),
+        masterTotalStages: this.masterStages.length,
+        timeRemaining: Math.ceil(this.getActiveTimeRemaining()),
         lowTimeWarning: this.isLowTimeWarning(),
         status: this.status,
       };
@@ -228,7 +255,6 @@
      * @param {{ paused?: boolean }} [options]
      */
     update(dt, options = {}) {
-      // Smoothly interpolate visual slider ratio within [0, 1]
       const smoothFactor = 1 - Math.exp(-24 * dt);
       this.visualSliderRatio = Math.max(
         0,
@@ -238,12 +264,13 @@
         ((this.stability?.stabilityPct ?? 0) - this.visualStabilityPct) * (1 - Math.exp(-14 * dt));
       this.sliderVelocity = Math.max(0, this.sliderVelocity - dt * 6);
 
-      // Flywheel & Motor rotation respond smoothly to voltage split, slider movement, and surge energy
       const ratioA = this.voltageA / this.totalVoltage;
       const ratioB = this.voltageB / this.totalVoltage;
+      const masterSpinBoost = this.isMasterChallenge ? 1.2 : 0;
       const surgeSpinBoost = this.surgeSystem.phase === 'active' ? 2.6 : 0;
       this.flywheelAngle =
-        (this.flywheelAngle + (1.6 + this.sliderVelocity * 2.4 + surgeSpinBoost) * dt) % (Math.PI * 2);
+        (this.flywheelAngle + (1.6 + this.sliderVelocity * 2.4 + masterSpinBoost + surgeSpinBoost) * dt) %
+        (Math.PI * 2);
       this.motorAAngle = (this.motorAAngle + (0.8 + ratioA * 5.4) * dt) % (Math.PI * 2);
       this.motorBAngle = (this.motorBAngle + (0.8 + ratioB * 5.4) * dt) % (Math.PI * 2);
 
@@ -251,19 +278,25 @@
         this.stageBannerTimer = Math.max(0, this.stageBannerTimer - dt);
       }
 
-      // Timer & surge events pause automatically when paused, completed, or timedOut
       if (options.paused || this.status !== 'playing') return;
 
       this.elapsedTime += dt;
-      this.timeRemaining = Math.max(0, this.timeRemaining - dt);
       this.stageGraceTimer = Math.max(0, this.stageGraceTimer - dt);
+
+      if (this.isMasterChallenge) {
+        this.masterTimeRemaining = Math.max(0, this.masterTimeRemaining - dt);
+      } else {
+        this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+      }
+
+      const activeTime = this.getActiveTimeRemaining();
 
       // Advance Power Surge state machine
       const prevOffset = this.surgeSystem.currentOffsetVolts;
       const stage = this.getCurrentStage();
       const { events: surgeEvents } = this.surgeSystem.update(dt, {
         targetA: stage.targetA,
-        timeRemaining: this.timeRemaining,
+        timeRemaining: activeTime,
         isBalanced: this.isBalanced(),
         canTriggerNew: this.stageGraceTimer <= 0,
       });
@@ -280,41 +313,53 @@
         }
       }
 
-      const currentSec = Math.ceil(this.timeRemaining);
+      const currentSec = Math.ceil(activeTime);
       if (currentSec !== this._lastReportedSecond) {
         this._lastReportedSecond = currentSec;
         this.eventBus.emit('training:telemetryUpdated', this.getTelemetrySnapshot());
       }
 
-      if (this.timeRemaining <= 0) {
-        this.status = 'timedOut';
-        const bestResult = this.storage.saveBestScore(1, this.score);
-        this.bestScore = bestResult.bestScore;
-
-        this.eventBus.emit('training:telemetryUpdated', this.getTelemetrySnapshot());
-        this.eventBus.emit('training:timedOut', {
-          score: this.score,
-          bestScore: this.bestScore,
-          isNewBest: bestResult.isNewBest,
-          completedStages: this.stageIndex,
-          totalStages: this.stages.length,
-          averageAccuracyPct: this._computeAverageAccuracy(),
-          surgeRecoveredCount: this.surgeSystem.recoveredCount,
-          surgeFailedCount: this.surgeSystem.failedCount,
-        });
+      if (activeTime <= 0) {
+        this._handleTimeout();
         return;
       }
 
-      // Only advance stage completion hold when not mid-active surge (recovery resolves first)
+      // Only advance calibration hold when not mid-active surge (recovery resolves first)
       if (this.isBalanced() && this.surgeSystem.phase !== 'active') {
         this.holdElapsed += dt;
         this.stageStabilityHoldTime += dt;
-        if (this.holdElapsed >= this.cfg.HOLD_DURATION_SEC) {
-          this._completeCurrentStage();
+        if (this.holdElapsed >= this.getHoldDuration()) {
+          if (this.isMasterChallenge) {
+            this._completeMasterStage();
+          } else {
+            this._completeStandardStage();
+          }
         }
       } else {
         this.holdElapsed = Math.max(0, this.holdElapsed - dt * 1.5);
       }
+    }
+
+    _handleTimeout() {
+      this.status = 'timedOut';
+      const bestResult = this.storage.saveBestScore(1, this.score);
+      this.bestScore = bestResult.bestScore;
+
+      this.eventBus.emit('training:telemetryUpdated', this.getTelemetrySnapshot());
+      this.eventBus.emit('training:timedOut', {
+        score: this.score,
+        bestScore: this.bestScore,
+        isNewBest: bestResult.isNewBest,
+        isMasterChallenge: this.isMasterChallenge,
+        completedStages: this.getCompletedCount(),
+        totalStages: this.stages.length,
+        masterCompletedCount: this.getMasterCompletedCount(),
+        masterTotalStages: this.masterStages.length,
+        averageAccuracyPct: this._computeAverageAccuracy(),
+        completionTimeSec: Math.round(this.elapsedTime),
+        surgeRecoveredCount: this.surgeSystem.recoveredCount,
+        surgeFailedCount: this.surgeSystem.failedCount,
+      });
     }
 
     _handleSurgeEvents(events) {
@@ -363,7 +408,7 @@
       return Math.round(sum / this.stagePrecisionSamples.length);
     }
 
-    _completeCurrentStage() {
+    _completeStandardStage() {
       const scoreResult = this.calibrationSystem.computeAccuracyScore(
         this.cfg.STAGE_BASE_SCORE,
         this.cfg.STAGE_ACCURACY_BONUS,
@@ -383,11 +428,6 @@
       this.stageGraceTimer = 1.8;
 
       const completedNum = this.stageIndex + 1;
-      this.stageBannerText = `CHALLENGE ${completedNum}/${this.stages.length} CLEARED! +${totalAwarded} PTS (+${stabilityBonus} STAB)`;
-      this.stageBannerTone = 'success';
-      this.stageBannerTimer = 2.2;
-      this.audio.playRecoveryChime();
-
       this.eventBus.emit('training:stageCompleted', {
         stageNumber: completedNum,
         totalStages: this.stages.length,
@@ -400,19 +440,90 @@
       });
 
       if (this.stageIndex + 1 >= this.stages.length) {
-        // Stop timer immediately upon completing all 5 challenges and award time bonus
-        this.timeBonus = Math.round(this.timeRemaining) * this.cfg.TIME_BONUS_PER_SEC;
-        this.score += this.timeBonus;
+        // Transition from Challenge 5/5 into the Final Master Challenge
+        this._enterMasterChallenge();
+      } else {
+        this.stageBannerText = `CHALLENGE ${completedNum}/${this.stages.length} CLEARED! +${totalAwarded} PTS`;
+        this.stageBannerTone = 'success';
+        this.stageBannerTimer = 2.2;
+        this.audio.playRecoveryChime();
+        this.stageIndex += 1;
+        this._syncVoltages();
+      }
+    }
+
+    _enterMasterChallenge() {
+      // Carry over standard phase remaining time bonus upon reaching Master Challenge
+        const phaseTimeBonus = Math.round(this.timeRemaining) * this.cfg.TIME_BONUS_PER_SEC;
+      this.score += phaseTimeBonus;
+      this.timeBonus += phaseTimeBonus;
+
+      this.isMasterChallenge = true;
+      this.masterStageIndex = 0;
+      this.masterTimeRemaining = this.masterCfg.TIME_LIMIT_SEC;
+      this._lastReportedSecond = Math.ceil(this.masterTimeRemaining);
+      this.holdElapsed = 0;
+      this.stageGraceTimer = 0.8;
+
+      // Reset surge system with a controlled Master Challenge surge delay
+      this.surgeSystem.reset();
+      this.surgeSystem.cooldownTimer = this.masterCfg.SURGE_DELAY_SEC;
+
+      this.stageBannerText = 'FINAL MASTER CHALLENGE! 3 TARGETS IN 30s';
+      this.stageBannerTone = 'master';
+      this.stageBannerTimer = 2.8;
+      this.audio.playMasterUnlockCue();
+
+      this.eventBus.emit('training:masterStarted', {
+        masterTotalStages: this.masterStages.length,
+        masterTimeLimit: this.masterCfg.TIME_LIMIT_SEC,
+      });
+      this._syncVoltages();
+    }
+
+    _completeMasterStage() {
+      const scoreResult = this.calibrationSystem.computeAccuracyScore(
+        this.masterCfg.BASE_SCORE,
+        this.masterCfg.ACCURACY_BONUS,
+        this.calibration.maxError
+      );
+      const stabilityBonus = Math.round(
+        ((this.stability?.stabilityPct ?? 0) / 100) * this.masterCfg.STABILITY_BONUS
+      );
+      const totalAwarded = scoreResult.totalStageScore + stabilityBonus;
+
+      this.score += totalAwarded;
+      this.accuracyBonusTotal += scoreResult.accuracyBonus;
+      this.stabilityBonusTotal += stabilityBonus;
+      this.stagePrecisionSamples.push(scoreResult.precisionPct);
+      this.holdElapsed = 0;
+      this.stageStabilityHoldTime = 0;
+
+      const completedMasterNum = this.masterStageIndex + 1;
+
+      if (this.masterStageIndex + 1 >= this.masterStages.length) {
+        // Level 1 Victory! Stop timer, award Master Time Bonus, save score, unlock Level 2
+        const masterTimeBonus = Math.round(this.masterTimeRemaining) * this.masterCfg.TIME_BONUS_PER_SEC;
+        this.timeBonus += masterTimeBonus;
+        this.score += masterTimeBonus;
         this.status = 'completed';
 
         const bestResult = this.storage.saveBestScore(1, this.score);
         this.bestScore = bestResult.bestScore;
 
+        const unlockResult = this.storage.unlockLevel(2);
+        if (unlockResult.newlyUnlocked) {
+          this.eventBus.emit('progress:levelUnlocked', { levelId: 2 });
+        }
+
+        this.audio.playVictoryFanfare();
         this.eventBus.emit('training:telemetryUpdated', this.getTelemetrySnapshot());
         this.eventBus.emit('training:completed', {
           score: this.score,
           bestScore: this.bestScore,
           isNewBest: bestResult.isNewBest,
+          level2Unlocked: true,
+          level2NewlyUnlocked: unlockResult.newlyUnlocked,
           timeBonus: this.timeBonus,
           accuracyBonusTotal: this.accuracyBonusTotal,
           stabilityBonusTotal: this.stabilityBonusTotal,
@@ -420,13 +531,19 @@
           surgeRecoveredCount: this.surgeSystem.recoveredCount,
           surgeFailedCount: this.surgeSystem.failedCount,
           averageAccuracyPct: this._computeAverageAccuracy(),
-          timeRemaining: Math.ceil(this.timeRemaining),
-          elapsedTime: Math.round(this.elapsedTime),
+          completionTimeSec: Math.round(this.elapsedTime),
+          timeRemaining: Math.ceil(this.masterTimeRemaining),
           completedStages: this.stages.length,
           totalStages: this.stages.length,
+          masterCompletedCount: this.masterStages.length,
+          masterTotalStages: this.masterStages.length,
         });
       } else {
-        this.stageIndex += 1;
+        this.masterStageIndex += 1;
+        this.stageBannerText = `MASTER TARGET ${completedMasterNum}/${this.masterStages.length} LOCKED! +${totalAwarded} PTS`;
+        this.stageBannerTone = 'master';
+        this.stageBannerTimer = 2.0;
+        this.audio.playRecoveryChime();
         this._syncVoltages();
       }
     }

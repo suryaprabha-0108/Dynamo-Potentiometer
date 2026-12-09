@@ -69,7 +69,7 @@
       const tick = (now) => {
         const rawDt = (now - this._lastTimestamp) / 1000;
         this._lastTimestamp = now;
-        const dt = Math.min(rawDt, 0.05); // Clamp to prevent huge jumps after tab switch
+        const dt = Math.max(0, Math.min(rawDt, 0.05)); // Clamp to [0, 0.05] to guard against negative/large jumps
 
         this._update(dt);
         this._render();

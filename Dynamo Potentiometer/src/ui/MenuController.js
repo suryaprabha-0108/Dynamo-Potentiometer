@@ -11,11 +11,13 @@
      * @param {DynamoGame.GameState} state
      * @param {DynamoGame.EventBus} eventBus
      * @param {DynamoGame.AudioManager} [audio]
+     * @param {DynamoGame.StorageManager} [storage]
      */
-    constructor(state, eventBus, audio) {
+    constructor(state, eventBus, audio, storage) {
       this.state = state;
       this.eventBus = eventBus;
       this.audio = audio || new DynamoGame.AudioManager();
+      this.storage = storage || new DynamoGame.StorageManager();
 
       this.els = {
         mainMenu: document.getElementById('main-menu'),
@@ -40,6 +42,9 @@
         hudSurgePill: document.getElementById('hud-surge-pill'),
         hudSurgeText: document.getElementById('hud-surge-text'),
         btnHudAudio: document.getElementById('btn-hud-audio'),
+        overviewUnlocked: document.getElementById('overview-unlocked-text'),
+        overviewLocked: document.getElementById('overview-locked-text'),
+        menuUnlockedFooter: document.getElementById('menu-unlocked-footer'),
       };
 
       this._bindEvents();
@@ -89,6 +94,7 @@
 
       this.eventBus.on('state:screenChanged', () => this._syncUI());
       this.eventBus.on('state:instructionsChanged', () => this._syncUI());
+      this.eventBus.on('progress:levelUnlocked', () => this._syncUI());
       this.eventBus.on('training:telemetryUpdated', (telemetry) => this._updateHudTelemetry(telemetry));
     }
 
@@ -133,8 +139,23 @@
       }
 
       if (this.els.hudChallengeProgress) {
-        this.els.hudChallengeProgress.textContent =
-          `${telemetry.stageNumber ?? 1}/${telemetry.totalStages ?? 5}`;
+        if (telemetry.isMasterChallenge) {
+          this.els.hudChallengeProgress.textContent =
+            `${telemetry.masterStageNumber ?? 1}/${telemetry.masterTotalStages ?? 3}`;
+          this.els.hudChallengeProgress.parentElement?.classList.add('hud-pill--master');
+          const prefixNode = this.els.hudChallengeProgress.previousSibling;
+          if (prefixNode && prefixNode.nodeType === 3) {
+            prefixNode.textContent = 'FINAL ';
+          }
+        } else {
+          this.els.hudChallengeProgress.textContent =
+            `${telemetry.stageNumber ?? 1}/${telemetry.totalStages ?? 5}`;
+          this.els.hudChallengeProgress.parentElement?.classList.remove('hud-pill--master');
+          const prefixNode = this.els.hudChallengeProgress.previousSibling;
+          if (prefixNode && prefixNode.nodeType === 3) {
+            prefixNode.textContent = 'CH ';
+          }
+        }
       }
 
       if (this.els.hudTimer) {
@@ -183,6 +204,22 @@
         if (active) {
           this.els.hudSectorName.textContent = `Level ${active.id}: ${active.name}`;
         }
+      }
+
+      const unlockedIds = this.storage.getUnlockedLevels();
+      const totalLevels = DynamoGame.LEVELS_CONFIG.length;
+      if (this.els.overviewUnlocked) {
+        this.els.overviewUnlocked.textContent = unlockedIds.includes(2)
+          ? 'Level 1 & Level 2 Ready'
+          : 'Level 1 — Training Station';
+      }
+      if (this.els.overviewLocked) {
+        const remaining = Math.max(0, totalLevels - unlockedIds.length);
+        this.els.overviewLocked.textContent =
+          remaining > 0 ? `${remaining} Sectors Offline` : 'All Sectors Unlocked';
+      }
+      if (this.els.menuUnlockedFooter) {
+        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 8 READY`;
       }
     }
   }

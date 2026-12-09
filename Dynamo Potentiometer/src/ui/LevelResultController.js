@@ -1,6 +1,7 @@
 /**
- * Controls the Level Complete and Game Over overlay for Level 1: Training Station.
- * Displays Final Score, Accuracy, Best Score, Challenge Progress, Retry, and Level Selection.
+ * Controls the Level 1 Victory and Game Over overlays for Level 1: Training Station.
+ * Displays Final Score, Accuracy, Completion Time, Best Score, Level 2 Unlock Banner,
+ * and Play Again / Level Selection / Main Menu navigation buttons.
  */
 (function (global) {
   'use strict';
@@ -23,12 +24,14 @@
         title: document.getElementById('result-title'),
         subtitle: document.getElementById('result-subtitle'),
         newBestBadge: document.getElementById('result-new-best'),
+        unlockBanner: document.getElementById('result-unlock-banner'),
         score: document.getElementById('result-score'),
         accuracy: document.getElementById('result-accuracy'),
+        completionTime: document.getElementById('result-time'),
         bestScore: document.getElementById('result-best'),
-        stages: document.getElementById('result-stages'),
         btnRetry: document.getElementById('btn-result-retry'),
         btnBackLevels: document.getElementById('btn-result-levels'),
+        btnMainMenu: document.getElementById('btn-result-menu'),
       };
 
       this._bindEvents();
@@ -62,6 +65,11 @@
         this.hide();
         this.state.setScreen('levelSelect');
       });
+
+      this.els.btnMainMenu?.addEventListener('click', () => {
+        this.hide();
+        this.state.setScreen('menu');
+      });
     }
 
     _show(outcome, summary) {
@@ -70,31 +78,39 @@
 
       if (this.els.card) {
         this.els.card.classList.toggle('result-card--complete', isComplete);
+        this.els.card.classList.toggle('result-card--victory', isComplete);
         this.els.card.classList.toggle('result-card--gameover', !isComplete);
       }
 
       if (this.els.eyebrow) {
         this.els.eyebrow.textContent = isComplete
-          ? 'LEVEL 1 OBJECTIVE ACHIEVED'
-          : 'TIME EXPIRED — STATION TRIPPED';
+          ? 'TRAINING STATION MASTERED'
+          : summary.isMasterChallenge
+            ? 'MASTER COUNTDOWN EXPIRED'
+            : 'TIME EXPIRED — STATION TRIPPED';
       }
 
       if (this.els.title) {
-        this.els.title.textContent = isComplete ? 'Level Complete!' : 'Game Over';
+        this.els.title.textContent = isComplete ? 'Level 1 Victory!' : 'Game Over';
       }
 
       if (this.els.subtitle) {
-        const timeLeft = summary.timeRemaining ?? 0;
         const timeBonus = summary.timeBonus ?? 0;
         const stabBonus = summary.stabilityBonusTotal ?? 0;
         const surgeBonus = summary.surgeBonusTotal ?? 0;
         this.els.subtitle.textContent = isComplete
-          ? `All 5 challenges stabilized with ${timeLeft}s left (+${timeBonus} time, +${stabBonus} stability, +${surgeBonus} surge bonus).`
-          : 'The 90-second training countdown reached zero before all 5 challenges were balanced.';
+          ? `All 5 challenges and the Final Master Challenge stabilized (+${timeBonus} time, +${stabBonus} stability, +${surgeBonus} surge bonus).`
+          : summary.isMasterChallenge
+            ? `Reached Master Challenge (${summary.masterCompletedCount ?? 0}/${summary.masterTotalStages ?? 3}). Try again to unlock Level 2!`
+            : `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} challenges before time expired.`;
       }
 
       if (this.els.newBestBadge) {
         this.els.newBestBadge.classList.toggle('hidden', !summary.isNewBest);
+      }
+
+      if (this.els.unlockBanner) {
+        this.els.unlockBanner.classList.toggle('hidden', !isComplete);
       }
 
       if (this.els.score) {
@@ -105,12 +121,16 @@
         this.els.accuracy.textContent = `${summary.averageAccuracyPct ?? 0}%`;
       }
 
+      if (this.els.completionTime) {
+        this.els.completionTime.textContent = `${summary.completionTimeSec ?? 0}s`;
+      }
+
       if (this.els.bestScore) {
         this.els.bestScore.textContent = String(summary.bestScore ?? summary.score ?? 0);
       }
 
-      if (this.els.stages) {
-        this.els.stages.textContent = `${summary.completedStages ?? 0} / ${summary.totalStages ?? 5}`;
+      if (this.els.btnRetry) {
+        this.els.btnRetry.textContent = isComplete ? '↻ Play Again' : '↻ Retry';
       }
 
       this.els.modal.classList.remove('hidden');

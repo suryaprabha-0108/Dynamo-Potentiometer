@@ -134,6 +134,60 @@
         // Ignore audio errors
       }
     }
+
+    /** Dramatic rising cue when entering the Final Master Challenge. */
+    playMasterUnlockCue() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        const notes = [392.0, 493.88, 587.33, 783.99];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const start = now + idx * 0.06;
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.exponentialRampToValueAtTime(0.08, start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.25);
+        });
+      } catch (_) {
+        // Ignore audio errors
+      }
+    }
+
+    /** Celebratory hydroelectric victory chord fanfare on Level 1 completion. */
+    playVictoryFanfare() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const start = now + idx * 0.075;
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.exponentialRampToValueAtTime(0.09, start + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.48);
+        });
+      } catch (_) {
+        // Ignore audio errors
+      }
+    }
   }
 
   DynamoGame.AudioManager = AudioManager;

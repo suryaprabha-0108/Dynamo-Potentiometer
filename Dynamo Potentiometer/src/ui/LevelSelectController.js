@@ -94,34 +94,35 @@
       container.innerHTML = '';
 
       for (const level of DynamoGame.LEVELS_CONFIG) {
+        const isUnlocked = this.state.isLevelUnlocked(level.id);
         const card = document.createElement('button');
         card.type = 'button';
         card.dataset.levelId = String(level.id);
 
-        const stateClass = level.locked ? 'level-card--locked' : 'level-card--unlocked';
+        const stateClass = isUnlocked ? 'level-card--unlocked' : 'level-card--locked';
         card.className = `level-card ${stateClass} level-card--theme-${level.themeId}`;
         card.setAttribute('role', 'listitem');
-        card.setAttribute('aria-disabled', level.locked ? 'true' : 'false');
+        card.setAttribute('aria-disabled', isUnlocked ? 'false' : 'true');
 
-        if (level.locked) {
+        if (!isUnlocked) {
           card.title = `${level.code}: ${level.name} — Locked`;
         } else {
           card.title = `Launch ${level.code}: ${level.name}`;
         }
 
-        const badgeMarkup = level.locked
+        const badgeMarkup = !isUnlocked
           ? `<span class="level-status-badge level-status-badge--locked">${LOCK_ICON_SVG}<span>LOCKED</span></span>`
           : `<span class="level-status-badge level-status-badge--unlocked"><span>UNLOCKED</span></span>`;
 
-        const footerAction = level.locked
+        const footerAction = !isUnlocked
           ? `<span class="level-action-label level-action-label--locked">Awaiting Sector Clearance</span>`
           : `<span class="level-action-label level-action-label--ready">Enter Station &rarr;</span>`;
 
         const artwork = LEVEL_ARTWORK[level.themeId] || LEVEL_ARTWORK.training;
 
-        const bestScore = !level.locked ? this.storage.getBestScore(level.id) : 0;
+        const bestScore = isUnlocked ? this.storage.getBestScore(level.id) : 0;
         const difficultyLabel =
-          !level.locked && bestScore > 0 ? `BEST: ${bestScore}` : level.difficulty;
+          isUnlocked && bestScore > 0 ? `BEST: ${bestScore}` : level.difficulty;
 
         card.innerHTML = `
           <div class="level-card-visual">
@@ -132,7 +133,7 @@
             <div class="level-artwork-wrap">
               ${artwork}
             </div>
-            ${level.locked ? `<div class="level-lock-overlay" aria-hidden="true">${LOCK_ICON_SVG}</div>` : ''}
+            ${!isUnlocked ? `<div class="level-lock-overlay" aria-hidden="true">${LOCK_ICON_SVG}</div>` : ''}
           </div>
           <div class="level-card-body">
             <h3 class="level-card-title">${level.name}</h3>
@@ -145,13 +146,13 @@
           </div>
         `;
 
-        card.addEventListener('click', () => this._handleCardClick(level, card));
+        card.addEventListener('click', () => this._handleCardClick(level, isUnlocked, card));
         container.appendChild(card);
       }
     }
 
-    _handleCardClick(level, cardEl) {
-      if (level.locked) {
+    _handleCardClick(level, isUnlocked, cardEl) {
+      if (!isUnlocked) {
         this._triggerLockedFeedback(level, cardEl);
         return;
       }
@@ -190,6 +191,10 @@
           this._renderLevelCards();
         }
         this._syncVisibility();
+      });
+
+      this.eventBus.on('progress:levelUnlocked', () => {
+        this._renderLevelCards();
       });
     }
 

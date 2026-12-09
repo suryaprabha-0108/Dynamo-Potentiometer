@@ -16,9 +16,9 @@
     const eventBus = new DynamoGame.EventBus();
     const storage = new DynamoGame.StorageManager();
     const audio = new DynamoGame.AudioManager();
-    const state = new DynamoGame.GameState(eventBus);
+    const state = new DynamoGame.GameState(eventBus, storage);
     const engine = new DynamoGame.GameEngine(canvas, state, eventBus, storage, audio);
-    const menuController = new DynamoGame.MenuController(state, eventBus, audio);
+    const menuController = new DynamoGame.MenuController(state, eventBus, audio, storage);
     const levelSelectController = new DynamoGame.LevelSelectController(state, eventBus, storage);
     const levelResultController = new DynamoGame.LevelResultController(state, eventBus);
 

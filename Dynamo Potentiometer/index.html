@@ -51,16 +51,16 @@
         <section class="station-overview" aria-label="Station Readiness Overview">
           <div class="section-header">
             <h2 class="section-title">Turbine Sector Status</h2>
-            <span class="phase-tag">Phase 2/30 &bull; Level Selection</span>
+            <span class="phase-tag">Phase 8/30 &bull; Master Challenge</span>
           </div>
           <div class="overview-row">
             <div class="overview-stat">
               <span class="overview-label">UNLOCKED SECTOR</span>
-              <span class="overview-value overview-value--cyan">Level 1 &mdash; Training Station</span>
+              <span id="overview-unlocked-text" class="overview-value overview-value--cyan">Level 1 &mdash; Training Station</span>
             </div>
             <div class="overview-stat">
               <span class="overview-label">LOCKED SECTORS</span>
-              <span class="overview-value">Levels 2&ndash;5 Offline</span>
+              <span id="overview-locked-text" class="overview-value">4 Sectors Offline</span>
             </div>
             <button id="btn-overview-levels" class="btn btn--hud" type="button">
               View All 5 Levels &rarr;
@@ -69,8 +69,8 @@
         </section>
 
         <footer class="menu-footer">
-          <span>SYSTEM BUILD v0.2.0</span>
-          <span>1 OF 5 SECTORS UNLOCKED // PHASE 2 READY</span>
+          <span>SYSTEM BUILD v0.8.0</span>
+          <span id="menu-unlocked-footer">1 OF 5 SECTORS UNLOCKED // PHASE 8 READY</span>
         </footer>
       </section>
     </main>
@@ -103,8 +103,8 @@
         </div>
 
         <footer class="menu-footer">
-          <span>SYSTEM BUILD v0.2.0</span>
-          <span>PHASE 2/30 // LEVEL SELECTION SYSTEM</span>
+          <span>SYSTEM BUILD v0.8.0</span>
+          <span>PHASE 8/30 // LEVEL PROGRESSION SYSTEM</span>
         </footer>
       </div>
     </section>
@@ -205,20 +205,25 @@
         </footer>
       </div>
     </div>
-    <!-- Level Complete / Game Over Result Overlay -->
+    <!-- Level 1 Victory / Game Over Result Overlay -->
     <div id="level-result-modal" class="modal-overlay hidden" role="dialog" aria-modal="true"
       aria-labelledby="result-title" aria-hidden="true">
       <div id="level-result-card" class="modal-card result-card result-card--complete">
         <header class="modal-header">
           <div>
-            <span id="result-eyebrow" class="modal-eyebrow">LEVEL 1 OBJECTIVE ACHIEVED</span>
-            <h2 id="result-title" class="modal-title">Level Complete!</h2>
+            <span id="result-eyebrow" class="modal-eyebrow">TRAINING STATION MASTERED</span>
+            <h2 id="result-title" class="modal-title">Level 1 Victory!</h2>
           </div>
           <span id="result-new-best" class="new-best-badge hidden">NEW BEST SCORE!</span>
         </header>
 
+        <div id="result-unlock-banner" class="unlock-banner hidden">
+          <span class="unlock-banner-icon" aria-hidden="true">&#9889;</span>
+          <span>LEVEL 2 UNLOCKED: <strong>Twin Motor Challenge</strong> is now available in Level Selection!</span>
+        </div>
+
         <p id="result-subtitle" class="result-subtitle">
-          All 5 challenges calibrated with remaining time bonus.
+          All 5 challenges and the Final Master Challenge stabilized.
         </p>
 
         <div class="result-stats-grid">
@@ -231,21 +236,24 @@
             <span id="result-accuracy" class="result-stat-value result-stat-value--green">0%</span>
           </div>
           <div class="result-stat">
-            <span class="result-stat-label">BEST SCORE</span>
-            <span id="result-best" class="result-stat-value result-stat-value--amber">0</span>
+            <span class="result-stat-label">COMPLETION TIME</span>
+            <span id="result-time" class="result-stat-value">0s</span>
           </div>
           <div class="result-stat">
-            <span class="result-stat-label">CHALLENGES</span>
-            <span id="result-stages" class="result-stat-value">0 / 5</span>
+            <span class="result-stat-label">BEST SCORE</span>
+            <span id="result-best" class="result-stat-value result-stat-value--amber">0</span>
           </div>
         </div>
 
         <footer class="result-actions">
           <button id="btn-result-retry" class="btn btn--primary" type="button">
-            &#8635; Retry
+            &#8635; Play Again
           </button>
           <button id="btn-result-levels" class="btn btn--secondary" type="button">
-            &larr; Back to Level Selection
+            Level Selection
+          </button>
+          <button id="btn-result-menu" class="btn btn--secondary" type="button">
+            Main Menu
           </button>
         </footer>
       </div>

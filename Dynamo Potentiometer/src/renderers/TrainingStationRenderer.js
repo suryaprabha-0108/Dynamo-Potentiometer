@@ -238,66 +238,122 @@
       ctx.textAlign = 'right';
       ctx.fillText(`BEST ${String(this.level.bestScore).padStart(4, '0')}`, 236, 60);
 
-      // 2. 5-Challenge Progress Bar + Constant 100V Bus Card
-      this._drawCardShell(ctx, 266, 16, 534, 58, cal.isCorrect ? COLORS.green : COLORS.red);
-      const completed = this.level.getCompletedCount();
-      const totalStages = this.level.stages.length;
-      const activeStageNum = Math.min(totalStages, this.level.stageIndex + 1);
+      // 2. Standard 5-Challenge OR Final Master Challenge Progress Card
+      const isMaster = this.level.isMasterChallenge;
+      const masterViolet = '#a78bfa';
+      const cardBorder = isMaster ? masterViolet : cal.isCorrect ? COLORS.green : COLORS.red;
+      this._drawCardShell(ctx, 266, 16, 534, 58, cardBorder);
 
-      ctx.fillStyle = P.textMuted;
-      ctx.font = 'bold 11px Consolas, monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText(`CHALLENGE ${activeStageNum}/${totalStages} (${completed}/${totalStages} DONE)`, 282, 34);
+      if (isMaster) {
+        const mCompleted = this.level.getMasterCompletedCount();
+        const mTotal = this.level.masterStages.length;
+        const mActive = Math.min(mTotal, this.level.masterStageIndex + 1);
 
-      ctx.fillStyle = P.copperGlow;
-      ctx.textAlign = 'right';
-      ctx.fillText(`TOTAL BUS: ${this.level.totalVoltage} V (CONSTANT)`, 784, 34);
+        ctx.fillStyle = '#ddd6fe';
+        ctx.font = 'bold 11px Consolas, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`⚡ FINAL MASTER CHALLENGE: ${mActive}/${mTotal} (${mCompleted}/${mTotal} DONE)`, 282, 34);
 
-      // 5 segmented challenge bars + continuous progress track underneath
-      const segW = 92;
-      const segGap = 10;
-      for (let i = 0; i < totalStages; i++) {
-        const sx = 282 + i * (segW + segGap);
-        const sy = 43;
-        const isDone = i < completed;
-        const isCurrent = i === this.level.stageIndex && this.level.status === 'playing';
-        ctx.fillStyle = isDone
-          ? COLORS.green
-          : isCurrent
-            ? cal.isCorrect
-              ? COLORS.greenSoft
-              : COLORS.redSoft
-            : '#1a2836';
-        this._roundRect(ctx, sx, sy, segW, 13, 4);
+        ctx.fillStyle = P.copperGlow;
+        ctx.textAlign = 'right';
+        ctx.fillText('CALIBRATE ALL 3 + SURGE', 784, 34);
+
+        const segW = 160;
+        const segGap = 10;
+        for (let i = 0; i < mTotal; i++) {
+          const sx = 282 + i * (segW + segGap);
+          const sy = 43;
+          const isDone = i < mCompleted;
+          const isCurrent = i === this.level.masterStageIndex && this.level.status === 'playing';
+          ctx.fillStyle = isDone
+            ? COLORS.green
+            : isCurrent
+              ? 'rgba(167, 139, 250, 0.35)'
+              : '#1a2836';
+          this._roundRect(ctx, sx, sy, segW, 13, 4);
+          ctx.fill();
+          if (isCurrent) {
+            ctx.strokeStyle = cal.isCorrect ? COLORS.green : masterViolet;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+        }
+
+        const progW = 500;
+        ctx.fillStyle = '#13202d';
+        this._roundRect(ctx, 282, 62, progW, 5, 2.5);
         ctx.fill();
-        if (isCurrent) {
-          ctx.strokeStyle = cal.isCorrect ? COLORS.green : COLORS.red;
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
+        if (mCompleted > 0) {
+          ctx.fillStyle = masterViolet;
+          this._roundRect(ctx, 282, 62, progW * (mCompleted / mTotal), 5, 2.5);
+          ctx.fill();
+        }
+      } else {
+        const completed = this.level.getCompletedCount();
+        const totalStages = this.level.stages.length;
+        const activeStageNum = Math.min(totalStages, this.level.stageIndex + 1);
+
+        ctx.fillStyle = P.textMuted;
+        ctx.font = 'bold 11px Consolas, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`CHALLENGE ${activeStageNum}/${totalStages} (${completed}/${totalStages} DONE)`, 282, 34);
+
+        ctx.fillStyle = P.copperGlow;
+        ctx.textAlign = 'right';
+        ctx.fillText(`TOTAL BUS: ${this.level.totalVoltage} V (CONSTANT)`, 784, 34);
+
+        // 5 segmented challenge bars + continuous progress track underneath
+        const segW = 92;
+        const segGap = 10;
+        for (let i = 0; i < totalStages; i++) {
+          const sx = 282 + i * (segW + segGap);
+          const sy = 43;
+          const isDone = i < completed;
+          const isCurrent = i === this.level.stageIndex && this.level.status === 'playing';
+          ctx.fillStyle = isDone
+            ? COLORS.green
+            : isCurrent
+              ? cal.isCorrect
+                ? COLORS.greenSoft
+                : COLORS.redSoft
+              : '#1a2836';
+          this._roundRect(ctx, sx, sy, segW, 13, 4);
+          ctx.fill();
+          if (isCurrent) {
+            ctx.strokeStyle = cal.isCorrect ? COLORS.green : COLORS.red;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+        }
+
+        // Smooth overall progress bar along bottom of card
+        const progW = 500;
+        const progX = 282;
+        const progY = 62;
+        ctx.fillStyle = '#13202d';
+        this._roundRect(ctx, progX, progY, progW, 5, 2.5);
+        ctx.fill();
+        if (completed > 0) {
+          ctx.fillStyle = COLORS.green;
+          this._roundRect(ctx, progX, progY, progW * (completed / totalStages), 5, 2.5);
+          ctx.fill();
         }
       }
 
-      // Smooth overall progress bar along bottom of card
-      const progW = 500;
-      const progX = 282;
-      const progY = 62;
-      ctx.fillStyle = '#13202d';
-      this._roundRect(ctx, progX, progY, progW, 5, 2.5);
-      ctx.fill();
-      if (completed > 0) {
-        ctx.fillStyle = COLORS.green;
-        this._roundRect(ctx, progX, progY, progW * (completed / totalStages), 5, 2.5);
-        ctx.fill();
-      }
-
-      // 3. Challenge Timer Card with 15s Low-Time Warning Pulse
-      const secs = Math.ceil(this.level.timeRemaining);
+      // 3. Challenge / Master Countdown Timer Card
+      const secs = Math.ceil(this.level.getActiveTimeRemaining());
       const mins = Math.floor(secs / 60);
       const rem = secs % 60;
       const timeStr = `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
       const lowTime = this.level.isLowTimeWarning();
       const flash = lowTime ? 0.5 + 0.5 * Math.sin(this.time * 10) : 0;
-      const timerColor = lowTime ? (flash > 0.5 ? COLORS.red : P.copperGlow) : P.cyan;
+      const timerColor = lowTime
+        ? flash > 0.5
+          ? COLORS.red
+          : P.copperGlow
+        : isMaster
+          ? masterViolet
+          : P.cyan;
 
       this._drawCardShell(ctx, 816, 16, 220, 58, timerColor);
       if (lowTime) {
@@ -308,10 +364,14 @@
         ctx.restore();
       }
 
-      ctx.fillStyle = lowTime ? COLORS.redLight : P.textMuted;
+      ctx.fillStyle = lowTime ? COLORS.redLight : isMaster ? '#ddd6fe' : P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(lowTime ? 'LOW TIME WARNING!' : 'TRAINING TIMER', 832, 36);
+      ctx.fillText(
+        lowTime ? 'LOW TIME WARNING!' : isMaster ? 'MASTER COUNTDOWN' : 'TRAINING TIMER',
+        832,
+        36
+      );
 
       ctx.fillStyle = timerColor;
       ctx.font = 'bold 24px Consolas, monospace';
@@ -672,7 +732,7 @@
       ctx.fillText('0V', barX, barY + 42);
       ctx.textAlign = 'center';
       ctx.fillStyle = P.copperGlow;
-      ctx.fillText(`▲ Target ${target}V`, Math.max(barX + 54, Math.min(barX + barW - 54, targetX)), barY + 42);
+      ctx.fillText(`▲ Target ${target}V`, Math.max(barX + 66, Math.min(barX + barW - 68, targetX)), barY + 42);
       ctx.fillStyle = P.textMuted;
       ctx.textAlign = 'right';
       ctx.fillText(`${this.level.totalVoltage}V`, barX + barW, barY + 42);
@@ -701,19 +761,28 @@
       ctx.textAlign = 'center';
       ctx.fillText('FLYWHEEL POTENTIOMETER', x + w / 2, y + 32);
 
-      ctx.fillStyle = P.textMuted;
+      ctx.fillStyle = this.level.isMasterChallenge ? '#ddd6fe' : P.textMuted;
       ctx.font = '11px Consolas, monospace';
-      ctx.fillText(
-        `CHALLENGE ${this.level.stageIndex + 1}/${this.level.stages.length}: ${stage.label.toUpperCase()} (±${this.level.cfg.TOLERANCE_VOLTS}V TOL)`,
-        x + w / 2,
-        y + 50
-      );
+      const stageSubtitle = this.level.isMasterChallenge
+        ? `⚡ MASTER ${this.level.masterStageIndex + 1}/${this.level.masterStages.length}: ${stage.label.toUpperCase()} (±${this.level.cfg.TOLERANCE_VOLTS}V TOL)`
+        : `CHALLENGE ${this.level.stageIndex + 1}/${this.level.stages.length}: ${stage.label.toUpperCase()} (±${this.level.cfg.TOLERANCE_VOLTS}V TOL)`;
+      ctx.fillText(stageSubtitle, x + w / 2, y + 50);
 
       // Central Spinning Flywheel
       const fcx = x + w / 2;
       const fcy = y + 146;
       const fR = 72;
       const surge = this.level.surgeSystem;
+
+      // Master Challenge ambient violet energy ring
+      if (this.level.isMasterChallenge) {
+        const mPulse = 0.4 + 0.6 * Math.sin(this.time * 5);
+        ctx.beginPath();
+        ctx.arc(fcx, fcy, fR + 18, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(167, 139, 250, ${0.42 * mPulse})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
 
       // Surge Energy Pulse Shockwaves & Electrical Sparks around Flywheel
       if (surge.phase === 'warning' || surge.phase === 'active') {
@@ -1006,6 +1075,7 @@
         success: { bg: '#064e3b', border: '#4ade80', text: '#ecfdf5' },
         warning: { bg: '#78350f', border: '#fbbf24', text: '#fef3c7' },
         danger: { bg: '#7f1d1d', border: '#f87171', text: '#fee2e2' },
+        master: { bg: '#3b0764', border: '#a78bfa', text: '#f3e8ff' },
       }[tone] || { bg: '#064e3b', border: '#4ade80', text: '#ecfdf5' };
 
       ctx.save();
@@ -1036,25 +1106,45 @@
       const bh = 112;
 
       ctx.save();
-      this._drawCardShell(ctx, bx, by, bw, bh, P.cyan, 10);
+      const isMaster = this.level.isMasterChallenge;
+      this._drawCardShell(ctx, bx, by, bw, bh, isMaster ? '#a78bfa' : P.cyan, 10);
 
-      ctx.fillStyle = P.cyan;
+      ctx.fillStyle = isMaster ? '#ddd6fe' : P.cyan;
       ctx.font = 'bold 13px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('TRAINING GUIDE // 100V VOLTAGE CALIBRATION SYSTEM', bx + 20, by + 26);
+      ctx.fillText(
+        isMaster
+          ? '⚡ FINAL MASTER CHALLENGE // SUCCESS CONDITION'
+          : 'TRAINING GUIDE // 100V VOLTAGE CALIBRATION SYSTEM',
+        bx + 20,
+        by + 26
+      );
 
       ctx.fillStyle = P.textLight;
       ctx.font = '14px "Segoe UI", Arial, sans-serif';
-      ctx.fillText(
-        '1. Drag the slider (or press ← / → Arrow Keys, hold Shift for 5V jumps) to split the constant 100 V bus across Motor A & B.',
-        bx + 20,
-        by + 52
-      );
-      ctx.fillText(
-        `2. Match both Target Voltages within ±${this.level.cfg.TOLERANCE_VOLTS} V across all ${this.level.stages.length} challenges before the 90s timer runs out.`,
-        bx + 20,
-        by + 74
-      );
+      if (isMaster) {
+        ctx.fillText(
+          '1. SUCCESS CONDITION: Balance all 3 high-precision Master Targets within ±2 V before the 30s Master Countdown reaches 00:00.',
+          bx + 20,
+          by + 52
+        );
+        ctx.fillText(
+          '2. Stay inside the [15V–85V] safe range and counter incoming Power Surges quickly to unlock Level 2: Twin Motor Challenge!',
+          bx + 20,
+          by + 74
+        );
+      } else {
+        ctx.fillText(
+          '1. Drag the slider (or press ← / → Arrow Keys, hold Shift for 5V jumps) to split the constant 100 V bus across Motor A & B.',
+          bx + 20,
+          by + 52
+        );
+        ctx.fillText(
+          `2. Complete all ${this.level.stages.length} calibration challenges within 90s to enter the Final Master Challenge.`,
+          bx + 20,
+          by + 74
+        );
+      }
 
       const hint = this.level.getDirectionHint();
       let hintText = `LIVE STATUS: Balanced at ${cal.accuracyPct}% accuracy! Hold steady to lock in.`;

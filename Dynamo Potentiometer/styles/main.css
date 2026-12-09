@@ -889,6 +889,16 @@ body {
   animation: hudTimerPulse 0.5s ease-in-out infinite;
 }
 
+.hud-pill--master {
+  border-color: #a78bfa;
+  background: rgba(59, 7, 100, 0.45);
+  color: #ede9fe;
+}
+
+.hud-pill--master strong {
+  color: #ddd6fe;
+}
+
 @keyframes hudTimerPulse {
   0%, 100% { box-shadow: 0 0 0 rgba(239, 68, 68, 0); }
   50% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.65); }
@@ -1004,6 +1014,40 @@ body {
   border-top-color: var(--accent-green);
 }
 
+.result-card--victory {
+  border-color: rgba(34, 197, 94, 0.6);
+  animation: victoryGlowIn 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes victoryGlowIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.unlock-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.16), rgba(34, 211, 238, 0.12));
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: #fef3c7;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.unlock-banner-icon {
+  font-size: 1.1rem;
+  color: var(--accent-amber);
+}
+
 .result-card--complete .modal-eyebrow {
   color: var(--accent-green);
 }
@@ -1081,6 +1125,13 @@ body {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
+}
+
+.result-actions .btn {
+  min-width: 0;
+  flex: 1 1 145px;
+  padding: 11px 14px;
+  font-size: 0.86rem;
 }
 
 /* Responsive Breakpoints

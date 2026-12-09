@@ -9,8 +9,8 @@
 
   DynamoGame.CONFIG = Object.freeze({
     GAME_TITLE: 'DYNAMO POTENTIOMETER',
-    VERSION: '0.7.0',
-    PHASE: '7/30',
+    VERSION: '0.8.0',
+    PHASE: '8/30',
     LOGICAL_WIDTH: 1280,
     LOGICAL_HEIGHT: 720,
     POTENTIOMETER: Object.freeze({
@@ -57,6 +57,21 @@
         { id: 4, label: 'Cross-Feed', targetA: 42, targetB: 58 },
         { id: 5, label: 'Grid Lock', targetA: 55, targetB: 45 },
       ]),
+      MASTER_CHALLENGE: Object.freeze({
+        TIME_LIMIT_SEC: 30,
+        LOW_TIME_WARNING_SEC: 10,
+        HOLD_DURATION_SEC: 1.0,
+        BASE_SCORE: 300,
+        ACCURACY_BONUS: 150,
+        STABILITY_BONUS: 75,
+        TIME_BONUS_PER_SEC: 10,
+        SURGE_DELAY_SEC: 3.5,
+        STAGES: Object.freeze([
+          { id: 1, label: 'Master High-West', targetA: 84, targetB: 16 },
+          { id: 2, label: 'Master Surge Shift', targetA: 18, targetB: 82 },
+          { id: 3, label: 'Master Core Sync', targetA: 73, targetB: 27 },
+        ]),
+      }),
     }),
     PALETTE: Object.freeze({
       skyTop: '#0b141d',

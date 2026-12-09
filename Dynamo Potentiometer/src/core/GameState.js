@@ -9,9 +9,11 @@
   class GameState {
     /**
      * @param {DynamoGame.EventBus} eventBus
+     * @param {DynamoGame.StorageManager} [storage]
      */
-    constructor(eventBus) {
+    constructor(eventBus, storage) {
       this.eventBus = eventBus;
+      this.storage = storage || new DynamoGame.StorageManager();
       const potConfig = DynamoGame.CONFIG.POTENTIOMETER;
 
       this.screen = 'menu'; // 'menu' | 'levelSelect' | 'game'
@@ -31,6 +33,31 @@
     }
 
     /**
+     * Check whether a level is unlocked using persistent storage and config.
+     * @param {number} levelId
+     * @returns {boolean}
+     */
+    isLevelUnlocked(levelId) {
+      const level = DynamoGame.LEVELS_CONFIG.find((item) => item.id === levelId);
+      if (!level) return false;
+      if (!level.locked) return true;
+      return this.storage.isLevelUnlocked(levelId);
+    }
+
+    /**
+     * Unlock a level and notify UI listeners.
+     * @param {number} levelId
+     * @returns {boolean} True if newly unlocked
+     */
+    unlockLevel(levelId) {
+      const result = this.storage.unlockLevel(levelId);
+      if (result.newlyUnlocked) {
+        this.eventBus.emit('progress:levelUnlocked', { levelId });
+      }
+      return result.newlyUnlocked;
+    }
+
+    /**
      * Attempt to launch a level by ID; blocks locked levels.
      * @param {number} levelId
      * @returns {boolean} True if level is unlocked and entered
@@ -39,7 +66,7 @@
       const level = DynamoGame.LEVELS_CONFIG.find((item) => item.id === levelId);
       if (!level) return false;
 
-      if (level.locked) {
+      if (!this.isLevelUnlocked(levelId)) {
         this.eventBus.emit('level:lockedAttempt', { level });
         return false;
       }
