@@ -872,6 +872,71 @@ body {
   justify-content: flex-end;
 }
 
+/* Level Complete / Result Modal
+   -------------------------------------------------------------------------- */
+.result-card--complete {
+  border-top-color: var(--accent-green);
+}
+
+.result-card--complete .modal-eyebrow {
+  color: var(--accent-green);
+}
+
+.result-card--timeout {
+  border-top-color: var(--accent-amber);
+}
+
+.result-subtitle {
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.result-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.result-stat {
+  background: rgba(11, 17, 23, 0.72);
+  border: 1px solid var(--border-steel);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.result-stat-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.result-stat-value {
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.result-stat-value--cyan {
+  color: var(--accent-cyan);
+}
+
+.result-stat-value--amber {
+  color: var(--accent-amber);
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 /* Responsive Breakpoints
    -------------------------------------------------------------------------- */
 @media (max-width: 1060px) {

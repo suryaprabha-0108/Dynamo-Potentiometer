@@ -118,8 +118,8 @@
       const logicalW = DynamoGame.CONFIG.LOGICAL_WIDTH;
       const logicalH = DynamoGame.CONFIG.LOGICAL_HEIGHT;
 
-      // Reserve small top clearance for the in-game HUD when calculating fit
-      const hudClearance = this.state.screen === 'game' ? 42 : 0;
+      // Reserve top clearance for the in-game HUD when calculating fit
+      const hudClearance = this.state.screen === 'game' ? 48 : 0;
       const usableH = Math.max(200, cssH - hudClearance);
       const scale = Math.min(cssW / logicalW, usableH / logicalH);
 

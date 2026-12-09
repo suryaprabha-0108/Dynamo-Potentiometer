@@ -21,12 +21,15 @@
         isDown: false,
       };
 
+      this.heldKeys = new Set();
+
       this._handlers = {
         down: new Set(),
         move: new Set(),
         up: new Set(),
         wheel: new Set(),
         keydown: new Set(),
+        keyup: new Set(),
       };
 
       this._bindEvents();
@@ -96,7 +99,18 @@
       };
 
       this._onKeyDown = (e) => {
+        this.heldKeys.add(e.key);
         this._emit('keydown', { key: e.key, originalEvent: e });
+      };
+
+      this._onKeyUp = (e) => {
+        this.heldKeys.delete(e.key);
+        this._emit('keyup', { key: e.key, originalEvent: e });
+      };
+
+      this._onBlur = () => {
+        this.heldKeys.clear();
+        this.pointer.isDown = false;
       };
 
       this.canvas.addEventListener('pointerdown', this._onPointerDown);
@@ -105,6 +119,12 @@
       global.addEventListener('pointercancel', this._onPointerUp);
       this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
       global.addEventListener('keydown', this._onKeyDown);
+      global.addEventListener('keyup', this._onKeyUp);
+      global.addEventListener('blur', this._onBlur);
+    }
+
+    isKeyHeld(key) {
+      return this.heldKeys.has(key);
     }
 
     destroy() {
@@ -114,6 +134,8 @@
       global.removeEventListener('pointercancel', this._onPointerUp);
       this.canvas.removeEventListener('wheel', this._onWheel);
       global.removeEventListener('keydown', this._onKeyDown);
+      global.removeEventListener('keyup', this._onKeyUp);
+      global.removeEventListener('blur', this._onBlur);
     }
   }
 

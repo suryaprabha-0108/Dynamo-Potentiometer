@@ -1,6 +1,7 @@
 /**
- * Initial playable station scene for Phase 1.
- * Displays the hydroelectric turbine hall and interactive potentiometer control panel.
+ * Playable station scene.
+ * For Level 1 (Training Station), runs the Motor A / Motor B voltage balancing
+ * challenge with the central flywheel potentiometer over the calm turbine hall backdrop.
  */
 (function (global) {
   'use strict';
@@ -11,35 +12,57 @@
     constructor(context) {
       super(context);
       this.stationRenderer = new DynamoGame.HydroStationRenderer();
-      this.potentiometerPanel = new DynamoGame.PotentiometerPanel(this.state);
+      this.trainingLevel = new DynamoGame.TrainingStationLevel(this.eventBus);
+      this.trainingRenderer = new DynamoGame.TrainingStationRenderer(this.trainingLevel);
+
       this._unsubscribers = [];
+      this._keyHoldTimer = 0;
     }
 
     enter() {
       super.enter();
+      this.trainingLevel.reset();
+      this.eventBus.emit('training:reset');
+      this._keyHoldTimer = 0;
+
       this._unsubscribers.push(
         this.input.on('down', (pt) => {
           if (this.state.instructionsOpen) return;
-          this.potentiometerPanel.handlePointerDown(pt);
+          this.trainingRenderer.handlePointerDown(pt);
+          this._updateCursor();
         }),
         this.input.on('move', (pt) => {
           if (this.state.instructionsOpen) return;
-          this.potentiometerPanel.handlePointerMove(pt);
+          this.trainingRenderer.handlePointerMove(pt);
           this._updateCursor();
         }),
         this.input.on('up', () => {
-          this.potentiometerPanel.handlePointerUp();
+          this.trainingRenderer.handlePointerUp();
           this._updateCursor();
         }),
         this.input.on('wheel', (evt) => {
           if (this.state.instructionsOpen) return;
-          if (this.potentiometerPanel.handleWheel(evt)) {
+          if (this.trainingRenderer.handleWheel(evt)) {
             evt.originalEvent.preventDefault();
           }
         }),
         this.input.on('keydown', (evt) => {
-          if (this.state.instructionsOpen) return;
-          this.potentiometerPanel.handleKeyDown(evt.key);
+          if (this.state.instructionsOpen || this.trainingLevel.status !== 'playing') return;
+          const step = this.trainingLevel.cfg.SLIDER_STEP;
+          const key = evt.key;
+          const isRepeat = Boolean(evt.originalEvent && evt.originalEvent.repeat);
+
+          if (key === 'ArrowLeft' || key === 'ArrowDown' || key === 'a' || key === 'A') {
+            evt.originalEvent?.preventDefault?.();
+            if (!isRepeat) this.trainingLevel.nudgeSlider(-step);
+          } else if (key === 'ArrowRight' || key === 'ArrowUp' || key === 'd' || key === 'D') {
+            evt.originalEvent?.preventDefault?.();
+            if (!isRepeat) this.trainingLevel.nudgeSlider(step);
+          }
+        }),
+        this.eventBus.on('training:requestRetry', () => {
+          this.trainingLevel.reset();
+          this.eventBus.emit('training:reset');
         })
       );
     }
@@ -50,17 +73,17 @@
         unsub();
       }
       this._unsubscribers = [];
-      this.potentiometerPanel.handlePointerUp();
+      this.trainingRenderer.handlePointerUp();
       this.input.canvas.style.cursor = 'default';
     }
 
     _updateCursor() {
-      const panel = this.potentiometerPanel;
-      if (panel.isDragging) {
+      const r = this.trainingRenderer;
+      if (r.isDraggingSlider) {
         this.input.canvas.style.cursor = 'grabbing';
-      } else if (panel.isHoveringDial) {
+      } else if (r.isHoveringSlider) {
         this.input.canvas.style.cursor = 'grab';
-      } else if (panel.hoveredButton) {
+      } else if (r.hoveredButton) {
         this.input.canvas.style.cursor = 'pointer';
       } else {
         this.input.canvas.style.cursor = 'default';
@@ -68,15 +91,42 @@
     }
 
     update(dt) {
-      // Subtle visual speed linkage so the turbine hall feels alive during Phase 1 preview
-      const ratio = this.state.resistanceOhms / DynamoGame.CONFIG.POTENTIOMETER.MAX_OHMS;
-      const speed = 1.4 + (1 - ratio) * 1.6;
-      this.stationRenderer.update(dt, speed);
+      const paused = this.state.instructionsOpen;
+
+      // Smooth continuous slider movement when holding arrow keys
+      if (!paused && this.trainingLevel.status === 'playing') {
+        const leftHeld =
+          this.input.isKeyHeld('ArrowLeft') ||
+          this.input.isKeyHeld('ArrowDown') ||
+          this.input.isKeyHeld('a') ||
+          this.input.isKeyHeld('A');
+        const rightHeld =
+          this.input.isKeyHeld('ArrowRight') ||
+          this.input.isKeyHeld('ArrowUp') ||
+          this.input.isKeyHeld('d') ||
+          this.input.isKeyHeld('D');
+
+        if (leftHeld || rightHeld) {
+          this._keyHoldTimer += dt;
+          if (this._keyHoldTimer >= 0.16) {
+            const speed = this.trainingLevel.cfg.SLIDER_KEYBOARD_SPEED;
+            if (leftHeld && !rightHeld) this.trainingLevel.nudgeSlider(-speed * dt);
+            if (rightHeld && !leftHeld) this.trainingLevel.nudgeSlider(speed * dt);
+          }
+        } else {
+          this._keyHoldTimer = 0;
+        }
+      }
+
+      // Calm steady turbine speed for beginner-friendly Training Station
+      this.stationRenderer.update(dt, 1.85);
+      this.trainingRenderer.update(dt);
+      this.trainingLevel.update(dt, { paused });
     }
 
     render(ctx) {
-      this.stationRenderer.render(ctx, { showPanelArea: true });
-      this.potentiometerPanel.render(ctx);
+      this.stationRenderer.render(ctx, { showPanelArea: false });
+      this.trainingRenderer.render(ctx);
     }
   }
 

@@ -47,32 +47,32 @@
           </button>
         </div>
 
-          <!-- Station Sector Status Summary -->
-          <section class="station-overview" aria-label="Station Readiness Overview">
-            <div class="section-header">
-              <h2 class="section-title">Turbine Sector Status</h2>
-              <span class="phase-tag">Phase 2/30 &bull; Level Selection</span>
+        <!-- Station Sector Status Summary -->
+        <section class="station-overview" aria-label="Station Readiness Overview">
+          <div class="section-header">
+            <h2 class="section-title">Turbine Sector Status</h2>
+            <span class="phase-tag">Phase 2/30 &bull; Level Selection</span>
+          </div>
+          <div class="overview-row">
+            <div class="overview-stat">
+              <span class="overview-label">UNLOCKED SECTOR</span>
+              <span class="overview-value overview-value--cyan">Level 1 &mdash; Training Station</span>
             </div>
-              <div class="overview-row">
-                <div class="overview-stat">
-                  <span class="overview-label">UNLOCKED SECTOR</span>
-                  <span class="overview-value overview-value--cyan">Level 1 &mdash; Training Station</span>
-                </div>
-                <div class="overview-stat">
-                  <span class="overview-label">LOCKED SECTORS</span>
-                  <span class="overview-value">Levels 2&ndash;5 Offline</span>
-                </div>
-                <button id="btn-overview-levels" class="btn btn--hud" type="button">
-                  View All 5 Levels &rarr;
-                </button>
-              </div>
-          </section>
-
-          <footer class="menu-footer">
-            <span>SYSTEM BUILD v0.2.0</span>
-            <span>1 OF 5 SECTORS UNLOCKED // PHASE 2 READY</span>
-          </footer>
+            <div class="overview-stat">
+              <span class="overview-label">LOCKED SECTORS</span>
+              <span class="overview-value">Levels 2&ndash;5 Offline</span>
+            </div>
+            <button id="btn-overview-levels" class="btn btn--hud" type="button">
+              View All 5 Levels &rarr;
+            </button>
+          </div>
         </section>
+
+        <footer class="menu-footer">
+          <span>SYSTEM BUILD v0.2.0</span>
+          <span>1 OF 5 SECTORS UNLOCKED // PHASE 2 READY</span>
+        </footer>
+      </section>
     </main>
 
     <!-- Dedicated Level Selection Screen -->
@@ -123,7 +123,7 @@
 
       <div class="hud-center">
         <span class="status-led status-led--green" aria-hidden="true"></span>
-        <span class="hud-status-text">STATION ONLINE &mdash; PHASE 2 PREVIEW</span>
+        <span class="hud-status-text">TRAINING STATION &mdash; VOLTAGE BALANCE</span>
       </div>
 
       <div class="hud-right">
@@ -160,20 +160,19 @@
           </div>
 
           <div class="instruction-block">
-            <h3>2. Potentiometer Control (Phase 1 Preview)</h3>
+            <h3>2. Level 1: Training Station Controls</h3>
             <p>
-              Inside the turbine station scene, click and drag the rotary <strong>Potentiometer Dial</strong>
-              (or use the mouse wheel / arrow keys) to vary resistance between <code>0 Ω</code> and <code>100 Ω</code>.
+              Use your <strong>Mouse</strong> (drag the central potentiometer slider or click along the track)
+              or <strong>Keyboard Arrow Keys</strong> (<code>&larr;</code> / <code>&rarr;</code>) to distribute the
+              constant <code>240 V</code> bus between <strong>Motor A</strong> and <strong>Motor B</strong>.
             </p>
           </div>
 
           <div class="instruction-block">
-            <h3>3. Development Roadmap</h3>
+            <h3>3. Calibration Objective</h3>
             <p>
-              This is <strong>Phase 1 of 30</strong>: the core 2D canvas engine, industrial hydroelectric station
-              backdrop,
-              and foundational potentiometer control panel. Full turbine physics, power grid targets, and 5 playable
-              sectors will unlock across upcoming phases.
+              Match both target voltages within <code>&plusmn;5 V</code> and hold steady for 1 second across
+              all 4 training stages before the timer expires.
             </p>
           </div>
         </div>
@@ -181,6 +180,50 @@
         <footer class="modal-footer">
           <button id="btn-confirm-instructions" class="btn btn--primary" type="button">
             Understood
+          </button>
+        </footer>
+      </div>
+    </div>
+    <!-- Level Complete / Retry Result Overlay -->
+    <div id="level-result-modal" class="modal-overlay hidden" role="dialog" aria-modal="true"
+      aria-labelledby="result-title" aria-hidden="true">
+      <div id="level-result-card" class="modal-card result-card result-card--complete">
+        <header class="modal-header">
+          <div>
+            <span id="result-eyebrow" class="modal-eyebrow">LEVEL 1 OBJECTIVE ACHIEVED</span>
+            <h2 id="result-title" class="modal-title">Level Complete!</h2>
+          </div>
+        </header>
+
+        <p id="result-subtitle" class="result-subtitle">
+          Training Station Motor A and Motor B voltages balanced across all stages.
+        </p>
+
+        <div class="result-stats-grid">
+          <div class="result-stat">
+            <span class="result-stat-label">FINAL SCORE</span>
+            <span id="result-score" class="result-stat-value result-stat-value--cyan">0</span>
+          </div>
+          <div class="result-stat">
+            <span class="result-stat-label">STAGES CLEARED</span>
+            <span id="result-stages" class="result-stat-value">4 / 4</span>
+          </div>
+          <div class="result-stat">
+            <span class="result-stat-label">TIME REMAINING</span>
+            <span id="result-time" class="result-stat-value">0s left</span>
+          </div>
+          <div class="result-stat">
+            <span class="result-stat-label">TIME BONUS</span>
+            <span id="result-bonus" class="result-stat-value result-stat-value--amber">+0</span>
+          </div>
+        </div>
+
+        <footer class="result-actions">
+          <button id="btn-result-retry" class="btn btn--primary" type="button">
+            &#8635; Retry
+          </button>
+          <button id="btn-result-levels" class="btn btn--secondary" type="button">
+            &larr; Back to Level Selection
           </button>
         </footer>
       </div>
@@ -194,11 +237,14 @@
   <script defer src="src/core/InputManager.js"></script>
   <script defer src="src/scenes/BaseScene.js"></script>
   <script defer src="src/renderers/HydroStationRenderer.js"></script>
+  <script defer src="src/levels/TrainingStationLevel.js"></script>
+  <script defer src="src/renderers/TrainingStationRenderer.js"></script>
   <script defer src="src/ui/PotentiometerPanel.js"></script>
   <script defer src="src/scenes/MenuBackdropScene.js"></script>
   <script defer src="src/scenes/StationScene.js"></script>
   <script defer src="src/ui/MenuController.js"></script>
   <script defer src="src/ui/LevelSelectController.js"></script>
+  <script defer src="src/ui/LevelResultController.js"></script>
   <script defer src="src/core/GameEngine.js"></script>
   <script defer src="src/main.js"></script>
 </body>
