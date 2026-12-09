@@ -9,8 +9,8 @@
 
   DynamoGame.CONFIG = Object.freeze({
     GAME_TITLE: 'DYNAMO POTENTIOMETER',
-    VERSION: '0.9.0',
-    PHASE: '9/30',
+    VERSION: '0.10.0',
+    PHASE: '10/30',
     LOGICAL_WIDTH: 1280,
     LOGICAL_HEIGHT: 720,
     POTENTIOMETER: Object.freeze({
@@ -75,17 +75,22 @@
     }),
     TWIN_MOTOR_LEVEL: Object.freeze({
       MAX_VOLTAGE: 100,
+      MAX_COMBINED_VOLTAGE: 140,
       DEFAULT_VOLTAGE_A: 50,
       DEFAULT_VOLTAGE_B: 50,
       SLIDER_STEP_VOLTS: 1,
       SLIDER_KEYBOARD_SPEED: 34,
       TOLERANCE_VOLTS: 2,
       HOLD_DURATION_SEC: 1.1,
-      STAGE_BASE_SCORE: 250,
+      STAGE_BASE_SCORE: 200,
+      STAGE_ACCURACY_BONUS: 120,
+      STAGE_SYNC_BONUS: 80,
       STAGES: Object.freeze([
-        { id: 1, label: 'Dual Startup Sync', targetA: 64, targetB: 48 },
-        { id: 2, label: 'High-Load Coupling', targetA: 78, targetB: 62 },
-        { id: 3, label: 'Asymmetric Bus Lock', targetA: 38, targetB: 80 },
+        { id: 1, label: 'Dual Startup Sync', targetA: 60, targetB: 45, tolerance: 3 },
+        { id: 2, label: 'Parallel Load Shift', targetA: 42, targetB: 68, tolerance: 3 },
+        { id: 3, label: 'High-Bus Coupling', targetA: 78, targetB: 54, tolerance: 2 },
+        { id: 4, label: 'Asymmetric Surge Trim', targetA: 34, targetB: 84, tolerance: 2 },
+        { id: 5, label: 'Peak Twin-Bus Lock', targetA: 76, targetB: 62, tolerance: 2 },
       ]),
     }),
     PALETTE: Object.freeze({

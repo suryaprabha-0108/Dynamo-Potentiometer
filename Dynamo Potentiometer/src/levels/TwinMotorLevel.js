@@ -31,6 +31,7 @@
 
     reset() {
       this.maxVoltage = this.cfg.MAX_VOLTAGE;
+      this.maxCombinedVoltage = this.cfg.MAX_COMBINED_VOLTAGE || 140;
       this.voltageA = this.cfg.DEFAULT_VOLTAGE_A;
       this.voltageB = this.cfg.DEFAULT_VOLTAGE_B;
       this.visualVoltageA = this.voltageA;
@@ -50,11 +51,15 @@
 
       this.stageBannerTimer = 0;
       this.stageBannerText = '';
+      this.limitClamped = null;
+      this.limitClampedTimer = 0;
 
       this.rotorAAngle = 0;
       this.rotorBAngle = 0;
       this.syncRingAngle = 0;
       this.phaseSamples = [];
+      this.accuracySamples = [];
+      this.accuracyBonusTotal = 0;
 
       this._evaluateSync();
     }
@@ -78,19 +83,53 @@
       return Math.min(1, this.holdElapsed / this.cfg.HOLD_DURATION_SEC);
     }
 
+    getCurrentTolerance() {
+      const stage = this.getCurrentStage();
+      return stage.tolerance ?? this.cfg.TOLERANCE_VOLTS;
+    }
+
+    getCombinedVoltage() {
+      return this.voltageA + this.voltageB;
+    }
+
     setVoltageA(volts) {
-      if (this.status !== 'playing') return;
-      const clamped = Math.max(0, Math.min(this.maxVoltage, Math.round(Number(volts) || 0)));
-      if (clamped === this.voltageA) return;
-      this.voltageA = clamped;
-      this._evaluateSync();
+      this._setMotorVoltage('A', volts);
     }
 
     setVoltageB(volts) {
+      this._setMotorVoltage('B', volts);
+    }
+
+    /** Adjust Motor A or B while enforcing per-motor (0–100V) and combined bus limits. */
+    _setMotorVoltage(which, volts) {
       if (this.status !== 'playing') return;
-      const clamped = Math.max(0, Math.min(this.maxVoltage, Math.round(Number(volts) || 0)));
-      if (clamped === this.voltageB) return;
-      this.voltageB = clamped;
+      const isA = which === 'A';
+      const otherVoltage = isA ? this.voltageB : this.voltageA;
+      const currentVoltage = isA ? this.voltageA : this.voltageB;
+
+      const rounded = Math.round(Number(volts) || 0);
+      const maxAllowed = Math.min(this.maxVoltage, this.maxCombinedVoltage - otherVoltage);
+      const clamped = Math.max(0, Math.min(maxAllowed, rounded));
+
+      if (rounded > maxAllowed && rounded <= this.maxVoltage) {
+        const wasClamped = this.limitClampedTimer > 0.8 && this.limitClamped === which;
+        this.limitClamped = which;
+        this.limitClampedTimer = 1.5;
+        if (!wasClamped) {
+          this.audio.playSurgeWarningBeep(true);
+        }
+      } else if (clamped < maxAllowed) {
+        this.limitClamped = null;
+        this.limitClampedTimer = 0;
+      }
+
+      if (clamped !== currentVoltage) {
+        if (isA) {
+          this.voltageA = clamped;
+        } else {
+          this.voltageB = clamped;
+        }
+      }
       this._evaluateSync();
     }
 
@@ -108,10 +147,11 @@
 
     _evaluateSync() {
       const stage = this.getCurrentStage();
+      const tolerance = this.getCurrentTolerance();
       const errorA = Math.abs(this.voltageA - stage.targetA);
       const errorB = Math.abs(this.voltageB - stage.targetB);
-      const motorABalanced = errorA <= this.cfg.TOLERANCE_VOLTS;
-      const motorBBalanced = errorB <= this.cfg.TOLERANCE_VOLTS;
+      const motorABalanced = errorA <= tolerance;
+      const motorBBalanced = errorB <= tolerance;
       const bothBalanced = motorABalanced && motorBBalanced;
 
       // Synchronization combines individual target closeness and relative phase alignment
@@ -119,6 +159,8 @@
       const phaseDrift = Math.abs((this.voltageA - stage.targetA) - (this.voltageB - stage.targetB));
       const penalty = avgError * 1.45 + phaseDrift * 0.45;
       const syncPct = Math.max(0, Math.min(100, Math.round(100 - penalty)));
+      const accuracyPct = Math.max(0, Math.min(100, Math.round(100 - avgError * 1.6)));
+      const combinedVoltage = this.getCombinedVoltage();
 
       let syncStatus = 'unsynced'; // 'synchronized' | 'drifting' | 'unsynced'
       if (bothBalanced) {
@@ -130,11 +172,16 @@
       this.syncState = {
         errorA,
         errorB,
+        tolerance,
         phaseDrift,
         motorABalanced,
         motorBBalanced,
         bothBalanced,
         syncPct,
+        accuracyPct,
+        combinedVoltage,
+        maxCombinedVoltage: this.maxCombinedVoltage,
+        atCombinedLimit: combinedVoltage >= this.maxCombinedVoltage,
         syncStatus,
       };
 
@@ -147,8 +194,12 @@
         levelId: 2,
         voltageA: this.voltageA,
         voltageB: this.voltageB,
+        combinedVoltage: this.getCombinedVoltage(),
+        maxCombinedVoltage: this.maxCombinedVoltage,
+        limitClamped: this.limitClamped,
         targetA: stage.targetA,
         targetB: stage.targetB,
+        tolerance: this.getCurrentTolerance(),
         sync: this.syncState,
         score: this.score,
         bestScore: this.bestScore,
@@ -161,6 +212,10 @@
     getDirectionHint() {
       const st = this.getCurrentStage();
       const { motorABalanced, motorBBalanced, bothBalanced } = this.syncState;
+      if (this.limitClamped) {
+        const other = this.limitClamped === 'A' ? 'B' : 'A';
+        return `COMBINED BUS LIMIT (${this.maxCombinedVoltage}V MAX) REACHED! Lower Motor ${other} before raising Motor ${this.limitClamped}.`;
+      }
       if (bothBalanced) return 'SYNCHRONIZED! Hold steady to lock in Twin-Motor phase.';
 
       const hints = [];
@@ -197,6 +252,12 @@
       if (this.stageBannerTimer > 0) {
         this.stageBannerTimer = Math.max(0, this.stageBannerTimer - dt);
       }
+      if (this.limitClampedTimer > 0) {
+        this.limitClampedTimer = Math.max(0, this.limitClampedTimer - dt);
+        if (this.limitClampedTimer === 0) {
+          this.limitClamped = null;
+        }
+      }
 
       if (options.paused || this.status !== 'playing') return;
 
@@ -213,18 +274,21 @@
     }
 
     _completeStage() {
+      const tol = this.getCurrentTolerance();
       const avgErr = (this.syncState.errorA + this.syncState.errorB) / 2;
-      const precisionBonus = Math.round(
-        Math.max(0, 1 - avgErr / (this.cfg.TOLERANCE_VOLTS + 1)) * 100
-      );
-      const awarded = this.cfg.STAGE_BASE_SCORE + precisionBonus;
+      const accuracyRatio = Math.max(0, 1 - avgErr / (tol + 1));
+      const accuracyBonus = Math.round(accuracyRatio * (this.cfg.STAGE_ACCURACY_BONUS ?? 120));
+      const syncBonus = Math.round((this.syncState.syncPct / 100) * (this.cfg.STAGE_SYNC_BONUS ?? 80));
+      const awarded = (this.cfg.STAGE_BASE_SCORE ?? 200) + accuracyBonus + syncBonus;
 
       this.score += awarded;
+      this.accuracyBonusTotal += accuracyBonus;
       this.phaseSamples.push(this.syncState.syncPct);
+      this.accuracySamples.push(this.syncState.accuracyPct);
       this.holdElapsed = 0;
 
       const clearedNum = this.stageIndex + 1;
-      this.stageBannerText = `SYNC STAGE ${clearedNum}/${this.stages.length} LOCKED! +${awarded} PTS`;
+      this.stageBannerText = `TASK ${clearedNum}/${this.stages.length} BALANCED (${this.syncState.accuracyPct}% ACC)! +${awarded} PTS`;
       this.stageBannerTimer = 2.2;
       this.audio.playRecoveryChime();
 
@@ -235,6 +299,9 @@
         const avgSync = Math.round(
           this.phaseSamples.reduce((a, b) => a + b, 0) / Math.max(1, this.phaseSamples.length)
         );
+        const avgAccuracy = Math.round(
+          this.accuracySamples.reduce((a, b) => a + b, 0) / Math.max(1, this.accuracySamples.length)
+        );
 
         this.audio.playVictoryFanfare();
         this.eventBus.emit('twinMotor:telemetryUpdated', this.getTelemetrySnapshot());
@@ -242,7 +309,9 @@
           score: this.score,
           bestScore: this.bestScore,
           isNewBest: bestRes.isNewBest,
+          averageAccuracyPct: avgAccuracy,
           averageSyncPct: avgSync,
+          accuracyBonusTotal: this.accuracyBonusTotal,
           completionTimeSec: Math.round(this.elapsedTime),
           completedStages: this.stages.length,
           totalStages: this.stages.length,

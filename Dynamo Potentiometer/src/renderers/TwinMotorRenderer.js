@@ -275,14 +275,23 @@
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`TWIN MOTOR STAGE ${activeNum}/${total} (${completed}/${total} DONE)`, 288, 34);
+      ctx.fillText(`BALANCING TASK ${activeNum}/${total} (${completed}/${total} DONE)`, 288, 34);
 
-      ctx.fillStyle = COLORS.amberLight;
+      const busWarning = Boolean(this.level.limitClamped) || sync.atCombinedLimit;
+      ctx.fillStyle = busWarning
+        ? COLORS.redLight
+        : sync.combinedVoltage >= sync.maxCombinedVoltage - 10
+          ? COLORS.amberLight
+          : COLORS.cyan;
       ctx.textAlign = 'right';
-      ctx.fillText('INDEPENDENT DUAL-BUS (0–100V EACH)', 784, 34);
+      ctx.fillText(
+        `COMBINED BUS: ${sync.combinedVoltage}/${sync.maxCombinedVoltage} V MAX`,
+        784,
+        34
+      );
 
-      const segW = 158;
-      const segGap = 11;
+      const segGap = 10;
+      const segW = Math.floor((496 - (total - 1) * segGap) / total);
       for (let i = 0; i < total; i++) {
         const sx = 288 + i * (segW + segGap);
         const sy = 45;
@@ -546,9 +555,9 @@
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      // Target zone on independent slider
+      // Target zone on independent slider (per-stage tolerance)
       const tRatio = target / this.level.maxVoltage;
-      const tolRatio = this.level.cfg.TOLERANCE_VOLTS / this.level.maxVoltage;
+      const tolRatio = this.level.getCurrentTolerance() / this.level.maxVoltage;
       const zoneX = track.x + Math.max(0, tRatio - tolRatio) * track.w;
       const zoneW = Math.max(10, tolRatio * 2 * track.w);
       ctx.fillStyle = 'rgba(245, 158, 11, 0.28)';
@@ -606,15 +615,15 @@
       ctx.fillStyle = P.textMuted;
       ctx.font = '11px Consolas, monospace';
       ctx.fillText(
-        `STAGE ${this.level.stageIndex + 1}/${this.level.stages.length}: ${stage.label.toUpperCase()}`,
+        `TASK ${this.level.stageIndex + 1}/${this.level.stages.length}: ${stage.label.toUpperCase()} (±${sync.tolerance}V)`,
         x + w / 2,
         y + 50
       );
 
       // Circular Synchronization Meter Gauge
       const gcx = x + w / 2;
-      const gcy = y + 150;
-      const gR = 72;
+      const gcy = y + 138;
+      const gR = 64;
       const visualRatio = Math.max(0, Math.min(1, this.level.visualSyncPct / 100));
       const startA = Math.PI * 0.75;
       const fullSpan = Math.PI * 1.5;
@@ -623,7 +632,7 @@
       ctx.beginPath();
       ctx.arc(gcx, gcy, gR, startA, startA + fullSpan);
       ctx.strokeStyle = '#261e19';
-      ctx.lineWidth = 14;
+      ctx.lineWidth = 13;
       ctx.lineCap = 'round';
       ctx.stroke();
 
@@ -631,7 +640,7 @@
       ctx.beginPath();
       ctx.arc(gcx, gcy, gR, startA, startA + fullSpan * visualRatio);
       ctx.strokeStyle = borderCol;
-      ctx.lineWidth = 14;
+      ctx.lineWidth = 13;
       ctx.lineCap = 'round';
       ctx.stroke();
 
@@ -643,19 +652,49 @@
       ctx.lineWidth = 2;
       ctx.setLineDash([8, 8]);
       ctx.beginPath();
-      ctx.arc(0, 0, gR - 18, 0, Math.PI * 2);
+      ctx.arc(0, 0, gR - 16, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
 
       // Center Percentage & Status Text
       ctx.fillStyle = statusTextCol;
-      ctx.font = 'bold 30px Consolas, monospace';
+      ctx.font = 'bold 28px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`${sync.syncPct}%`, gcx, gcy + 6);
+      ctx.fillText(`${sync.syncPct}%`, gcx, gcy + 5);
 
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 10px Consolas, monospace';
-      ctx.fillText('SYNC INDEX', gcx, gcy + 26);
+      ctx.fillText('SYNC INDEX', gcx, gcy + 23);
+
+      // Accuracy & Combined Bus Voltage Strip
+      const busX = x + 28;
+      const busY = y + 210;
+      const busW = w - 56;
+      const busH = 26;
+      const busRatio = Math.min(1, sync.combinedVoltage / sync.maxCombinedVoltage);
+      const busCapped = Boolean(this.level.limitClamped) || sync.atCombinedLimit;
+      ctx.fillStyle = '#0d0b0a';
+      this._roundRect(ctx, busX, busY, busW, busH, 6);
+      ctx.fill();
+      ctx.strokeStyle = busCapped ? COLORS.red : '#3b2f26';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.fillStyle = busCapped
+        ? 'rgba(239, 68, 68, 0.3)'
+        : isSync
+          ? 'rgba(34, 197, 94, 0.22)'
+          : 'rgba(56, 189, 248, 0.22)';
+      this._roundRect(ctx, busX + 2, busY + 2, Math.max(0, (busW - 4) * busRatio), busH - 4, 4);
+      ctx.fill();
+
+      ctx.fillStyle = sync.bothBalanced ? COLORS.greenLight : P.textLight;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`ACC: ${sync.accuracyPct}%`, busX + 10, busY + 17);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = busCapped ? COLORS.redLight : COLORS.cyan;
+      ctx.fillText(`TOTAL BUS: ${sync.combinedVoltage}/${sync.maxCombinedVoltage} V`, busX + busW - 10, busY + 17);
 
       // Dual-Phase Oscilloscope (Motor A cyan wave vs Motor B amber wave converging when synced)
       const oscX = x + 28;
@@ -770,22 +809,26 @@
       ctx.fillStyle = COLORS.amberLight;
       ctx.font = 'bold 13px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('LEVEL 2 GUIDE // INDEPENDENT TWIN-MOTOR SYNCHRONIZATION', bx + 20, by + 26);
+      ctx.fillText('LEVEL 2 GUIDE // TWIN MOTOR BALANCING CHALLENGE (5 TASKS)', bx + 20, by + 26);
 
       ctx.fillStyle = P.textLight;
       ctx.font = '14px "Segoe UI", Arial, sans-serif';
       ctx.fillText(
-        '1. Motor A (A / D keys or Left Slider) and Motor B (← / → keys or Right Slider) are controlled independently — targets do NOT sum to 100 V.',
+        `1. Balance Motor A (A / D or Left Slider) and Motor B (← / → or Right Slider) independently while staying within ${this.level.maxCombinedVoltage} V combined.`,
         bx + 20,
         by + 52
       );
       ctx.fillText(
-        '2. Match both separate motor targets within ±2 V simultaneously to align the Dual Phase Monitor and achieve 100% Synchronization.',
+        `2. Match both targets within ±${this.level.getCurrentTolerance()} V simultaneously to maximize Accuracy & Synchronization across all 5 tasks.`,
         bx + 20,
         by + 74
       );
 
-      ctx.fillStyle = this.level.syncState.bothBalanced ? COLORS.greenLight : COLORS.amberLight;
+      ctx.fillStyle = this.level.limitClamped
+        ? COLORS.redLight
+        : this.level.syncState.bothBalanced
+          ? COLORS.greenLight
+          : COLORS.amberLight;
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.fillText(`LIVE HINT: ${this.level.getDirectionHint()}`, bx + 20, by + 100);
       ctx.restore();

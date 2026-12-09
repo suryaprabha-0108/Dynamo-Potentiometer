@@ -97,7 +97,7 @@
 
       if (this.els.eyebrow) {
         this.els.eyebrow.textContent = isTwin
-          ? 'TWIN MOTOR BAY SYNCHRONIZED'
+          ? 'TWIN MOTOR BAY // ALL 5 TASKS BALANCED'
           : isComplete
             ? 'TRAINING STATION MASTERED'
             : summary.isMasterChallenge
@@ -107,7 +107,7 @@
 
       if (this.els.title) {
         this.els.title.textContent = isTwin
-          ? 'Level 2 Phase Synced!'
+          ? 'Level 2 Challenge Complete!'
           : isComplete
             ? 'Level 1 Victory!'
             : 'Game Over';
@@ -116,7 +116,7 @@
       if (this.els.subtitle) {
         if (isTwin) {
           this.els.subtitle.textContent =
-            'Both independent motors synchronized across all target distributions. Twin Motor Bay is calibrated for upcoming challenges.';
+            `All ${summary.totalStages ?? 5} Twin Motor balancing tasks completed (${summary.averageSyncPct ?? 100}% average sync within combined bus limit).`;
         } else {
           const timeBonus = summary.timeBonus ?? 0;
           const stabBonus = summary.stabilityBonusTotal ?? 0;
@@ -143,7 +143,7 @@
 
       if (this.els.accuracy) {
         this.els.accuracy.textContent = `${
-          isTwin ? (summary.averageSyncPct ?? 100) : (summary.averageAccuracyPct ?? 0)
+          isTwin ? (summary.averageAccuracyPct ?? summary.averageSyncPct ?? 100) : (summary.averageAccuracyPct ?? 0)
         }%`;
       }
 

@@ -135,17 +135,20 @@
 
       if (this.els.hudChallengeProgress) {
         this.els.hudChallengeProgress.textContent =
-          `${telemetry.stageNumber ?? 1}/${telemetry.totalStages ?? 3}`;
+          `${telemetry.stageNumber ?? 1}/${telemetry.totalStages ?? 5}`;
         this.els.hudChallengeProgress.parentElement?.classList.remove('hud-pill--master');
         const prefixNode = this.els.hudChallengeProgress.previousSibling;
         if (prefixNode && prefixNode.nodeType === 3) {
-          prefixNode.textContent = 'SYNC ';
+          prefixNode.textContent = 'TASK ';
         }
       }
 
       if (this.els.hudTimer) {
-        this.els.hudTimer.textContent = 'TWIN BAY';
-        this.els.hudTimer.classList.remove('hud-timer--warning');
+        const combined = telemetry.combinedVoltage ?? telemetry.voltageA + telemetry.voltageB;
+        const maxCombined = telemetry.maxCombinedVoltage ?? 140;
+        const atLimit = Boolean(telemetry.limitClamped || telemetry.sync?.atCombinedLimit);
+        this.els.hudTimer.textContent = `BUS ${combined}/${maxCombined}V`;
+        this.els.hudTimer.classList.toggle('hud-timer--warning', atLimit);
       }
 
       if (this.els.hudSurgePill) {
