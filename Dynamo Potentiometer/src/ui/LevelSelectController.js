@@ -67,10 +67,12 @@
     /**
      * @param {DynamoGame.GameState} state
      * @param {DynamoGame.EventBus} eventBus
+     * @param {DynamoGame.StorageManager} [storage]
      */
-    constructor(state, eventBus) {
+    constructor(state, eventBus, storage) {
       this.state = state;
       this.eventBus = eventBus;
+      this.storage = storage || new DynamoGame.StorageManager();
 
       this.els = {
         screen: document.getElementById('level-select-screen'),
@@ -117,6 +119,10 @@
 
         const artwork = LEVEL_ARTWORK[level.themeId] || LEVEL_ARTWORK.training;
 
+        const bestScore = !level.locked ? this.storage.getBestScore(level.id) : 0;
+        const difficultyLabel =
+          !level.locked && bestScore > 0 ? `BEST: ${bestScore}` : level.difficulty;
+
         card.innerHTML = `
           <div class="level-card-visual">
             <div class="level-card-header">
@@ -134,7 +140,7 @@
             <p class="level-card-desc">${level.description}</p>
           </div>
           <div class="level-card-footer">
-            <span class="level-difficulty">${level.difficulty}</span>
+            <span class="level-difficulty">${difficultyLabel}</span>
             ${footerAction}
           </div>
         `;
@@ -179,7 +185,12 @@
         this.state.setScreen('menu');
       });
 
-      this.eventBus.on('state:screenChanged', () => this._syncVisibility());
+      this.eventBus.on('state:screenChanged', ({ screen }) => {
+        if (screen === 'levelSelect') {
+          this._renderLevelCards();
+        }
+        this._syncVisibility();
+      });
     }
 
     _syncVisibility() {

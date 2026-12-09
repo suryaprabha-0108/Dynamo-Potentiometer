@@ -14,10 +14,11 @@
     }
 
     const eventBus = new DynamoGame.EventBus();
+    const storage = new DynamoGame.StorageManager();
     const state = new DynamoGame.GameState(eventBus);
-    const engine = new DynamoGame.GameEngine(canvas, state, eventBus);
+    const engine = new DynamoGame.GameEngine(canvas, state, eventBus, storage);
     const menuController = new DynamoGame.MenuController(state, eventBus);
-    const levelSelectController = new DynamoGame.LevelSelectController(state, eventBus);
+    const levelSelectController = new DynamoGame.LevelSelectController(state, eventBus, storage);
     const levelResultController = new DynamoGame.LevelResultController(state, eventBus);
 
     // Recalculate viewport framing when switching between Menu and Game HUD
@@ -30,6 +31,7 @@
     // Expose lightweight debug handle for development & testing
     DynamoGame.app = {
       eventBus,
+      storage,
       state,
       engine,
       menuController,

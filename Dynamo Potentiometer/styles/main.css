@@ -782,6 +782,40 @@ body {
   color: #fca5a5;
 }
 
+.hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  background: rgba(15, 24, 34, 0.92);
+  border: 1px solid var(--border-steel);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.hud-pill strong {
+  color: var(--accent-cyan);
+}
+
+.hud-timer {
+  color: var(--accent-cyan);
+  font-weight: 700;
+}
+
+.hud-timer--warning {
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.22);
+  border-color: #ef4444;
+  animation: hudTimerPulse 0.75s ease-in-out infinite;
+}
+
+@keyframes hudTimerPulse {
+  0%, 100% { box-shadow: 0 0 0 rgba(239, 68, 68, 0); }
+  50% { box-shadow: 0 0 12px rgba(239, 68, 68, 0.65); }
+}
+
 /* Modal Overlay (Instructions)
    -------------------------------------------------------------------------- */
 .modal-overlay {
@@ -896,8 +930,28 @@ body {
   color: var(--accent-green);
 }
 
-.result-card--timeout {
-  border-top-color: var(--accent-amber);
+.result-card--gameover {
+  border-top-color: #ef4444;
+}
+
+.result-card--gameover .modal-eyebrow {
+  color: #fca5a5;
+}
+
+.new-best-badge {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+}
+
+.result-stat-value--green {
+  color: #86efac;
 }
 
 .result-subtitle {

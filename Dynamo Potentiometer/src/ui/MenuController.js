@@ -31,6 +31,8 @@
         hudSectorName: document.getElementById('hud-sector-name'),
         hudStatusLed: document.getElementById('hud-status-led'),
         hudStatusText: document.getElementById('hud-status-text'),
+        hudChallengeProgress: document.getElementById('hud-challenge-progress'),
+        hudTimer: document.getElementById('hud-timer'),
       };
 
       this._bindEvents();
@@ -89,9 +91,22 @@
       if (this.els.hudStatusText) {
         this.els.hudStatusText.classList.toggle('hud-status-text--balanced', isBalanced);
         this.els.hudStatusText.classList.toggle('hud-status-text--warning', !isBalanced);
-        const stateLabel = isBalanced ? 'BALANCED' : 'IMBALANCE WARNING';
+        const stateLabel = isBalanced ? 'BALANCED' : 'IMBALANCE';
         this.els.hudStatusText.textContent =
           `A: ${telemetry.voltageA}V | B: ${telemetry.voltageB}V | ACC: ${acc}% — ${stateLabel}`;
+      }
+
+      if (this.els.hudChallengeProgress) {
+        this.els.hudChallengeProgress.textContent =
+          `${telemetry.stageNumber ?? 1}/${telemetry.totalStages ?? 5}`;
+      }
+
+      if (this.els.hudTimer) {
+        const secs = Math.max(0, Number(telemetry.timeRemaining ?? 90));
+        const mins = Math.floor(secs / 60);
+        const rem = secs % 60;
+        this.els.hudTimer.textContent = `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+        this.els.hudTimer.classList.toggle('hud-timer--warning', Boolean(telemetry.lowTimeWarning));
       }
     }
 

@@ -13,12 +13,14 @@
      * @param {HTMLCanvasElement} canvas
      * @param {DynamoGame.GameState} state
      * @param {DynamoGame.EventBus} eventBus
+     * @param {DynamoGame.StorageManager} [storage]
      */
-    constructor(canvas, state, eventBus) {
+    constructor(canvas, state, eventBus, storage) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
       this.state = state;
       this.eventBus = eventBus;
+      this.storage = storage || new DynamoGame.StorageManager();
 
       this.viewport = {
         cssWidth: 1280,
@@ -35,6 +37,7 @@
         state: this.state,
         eventBus: this.eventBus,
         input: this.input,
+        storage: this.storage,
       };
 
       const backdropScene = new DynamoGame.MenuBackdropScene(sceneContext);

@@ -198,6 +198,11 @@
         this._drawStageBanner(ctx);
       }
 
+      // 15-Second Low Time Industrial Warning Lights & Border Pulse
+      if (this.level.isLowTimeWarning()) {
+        this._drawLowTimeWarningOverlay(ctx);
+      }
+
       // Beginner-friendly Tutorial Strip
       if (this.level.tutorialVisible) {
         this._drawTutorialBanner(ctx, P, cal);
@@ -205,7 +210,7 @@
     }
 
     _drawTopStatusCards(ctx, P, cal) {
-      // 1. Score & Live Accuracy Card
+      // 1. Score, Best Score & Live Accuracy Card
       this._drawCardShell(ctx, 32, 16, 218, 58, P.cyan);
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
@@ -217,11 +222,16 @@
       ctx.fillText(`ACC ${cal.accuracyPct}%`, 236, 35);
 
       ctx.fillStyle = P.textLight;
-      ctx.font = 'bold 23px Consolas, monospace';
+      ctx.font = 'bold 22px Consolas, monospace';
       ctx.textAlign = 'left';
       ctx.fillText(String(this.level.score).padStart(4, '0'), 46, 62);
 
-      // 2. Progress + Constant 100V Bus Card
+      ctx.fillStyle = P.copperGlow;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`BEST ${String(this.level.bestScore).padStart(4, '0')}`, 236, 60);
+
+      // 2. 5-Challenge Progress Bar + Constant 100V Bus Card
       this._drawCardShell(ctx, 266, 16, 534, 58, cal.isCorrect ? COLORS.green : COLORS.red);
       const completed = this.level.getCompletedCount();
       const totalStages = this.level.stages.length;
@@ -230,17 +240,18 @@
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`CALIBRATION STAGE ${activeStageNum} / ${totalStages}`, 282, 35);
+      ctx.fillText(`CHALLENGE ${activeStageNum}/${totalStages} (${completed}/${totalStages} DONE)`, 282, 34);
 
       ctx.fillStyle = P.copperGlow;
       ctx.textAlign = 'right';
-      ctx.fillText(`TOTAL BUS: ${this.level.totalVoltage} V (CONSTANT)`, 784, 35);
+      ctx.fillText(`TOTAL BUS: ${this.level.totalVoltage} V (CONSTANT)`, 784, 34);
 
-      const segW = 117;
+      // 5 segmented challenge bars + continuous progress track underneath
+      const segW = 92;
       const segGap = 10;
       for (let i = 0; i < totalStages; i++) {
         const sx = 282 + i * (segW + segGap);
-        const sy = 46;
+        const sy = 43;
         const isDone = i < completed;
         const isCurrent = i === this.level.stageIndex && this.level.status === 'playing';
         ctx.fillStyle = isDone
@@ -250,7 +261,7 @@
               ? COLORS.greenSoft
               : COLORS.redSoft
             : '#1a2836';
-        this._roundRect(ctx, sx, sy, segW, 14, 4);
+        this._roundRect(ctx, sx, sy, segW, 13, 4);
         ctx.fill();
         if (isCurrent) {
           ctx.strokeStyle = cal.isCorrect ? COLORS.green : COLORS.red;
@@ -259,21 +270,59 @@
         }
       }
 
-      // 3. Challenge Timer Card
+      // Smooth overall progress bar along bottom of card
+      const progW = 500;
+      const progX = 282;
+      const progY = 62;
+      ctx.fillStyle = '#13202d';
+      this._roundRect(ctx, progX, progY, progW, 5, 2.5);
+      ctx.fill();
+      if (completed > 0) {
+        ctx.fillStyle = COLORS.green;
+        this._roundRect(ctx, progX, progY, progW * (completed / totalStages), 5, 2.5);
+        ctx.fill();
+      }
+
+      // 3. Challenge Timer Card with 15s Low-Time Warning Pulse
       const secs = Math.ceil(this.level.timeRemaining);
       const mins = Math.floor(secs / 60);
       const rem = secs % 60;
       const timeStr = `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
-      const timerColor = secs <= 15 ? COLORS.red : P.cyan;
+      const lowTime = this.level.isLowTimeWarning();
+      const flash = lowTime ? 0.5 + 0.5 * Math.sin(this.time * 10) : 0;
+      const timerColor = lowTime ? (flash > 0.5 ? COLORS.red : P.copperGlow) : P.cyan;
 
       this._drawCardShell(ctx, 816, 16, 220, 58, timerColor);
-      ctx.fillStyle = P.textMuted;
+      if (lowTime) {
+        ctx.save();
+        ctx.fillStyle = `rgba(239, 68, 68, ${0.18 * flash})`;
+        this._roundRect(ctx, 818, 18, 216, 54, 8);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.fillStyle = lowTime ? COLORS.redLight : P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('TRAINING TIMER', 832, 36);
+      ctx.fillText(lowTime ? 'LOW TIME WARNING!' : 'TRAINING TIMER', 832, 36);
+
       ctx.fillStyle = timerColor;
       ctx.font = 'bold 24px Consolas, monospace';
       ctx.fillText(timeStr, 832, 63);
+
+      // Industrial beacon indicator inside timer card when <= 15s
+      if (lowTime) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(1012, 45, 9, 0, Math.PI * 2);
+        ctx.fillStyle = flash > 0.4 ? COLORS.red : '#7f1d1d';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(1012, 45, 16, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(239, 68, 68, ${0.35 * flash})`;
+        ctx.fill();
+        ctx.restore();
+      }
 
       // 4. Tutorial Toggle Button
       const tb = this.tutorialBtn;
@@ -516,7 +565,7 @@
       ctx.fillStyle = P.textMuted;
       ctx.font = '11px Consolas, monospace';
       ctx.fillText(
-        `STAGE ${this.level.stageIndex + 1}: ${stage.label.toUpperCase()} (±${this.level.cfg.TOLERANCE_VOLTS}V TOL)`,
+        `CHALLENGE ${this.level.stageIndex + 1}/${this.level.stages.length}: ${stage.label.toUpperCase()} (±${this.level.cfg.TOLERANCE_VOLTS}V TOL)`,
         x + w / 2,
         y + 50
       );
@@ -682,6 +731,34 @@
       ctx.restore();
     }
 
+    _drawLowTimeWarningOverlay(ctx) {
+      const W = DynamoGame.CONFIG.LOGICAL_WIDTH;
+      const H = DynamoGame.CONFIG.LOGICAL_HEIGHT;
+      const pulse = 0.45 + 0.55 * Math.sin(this.time * 9);
+
+      ctx.save();
+      // Pulsing perimeter warning frame
+      ctx.strokeStyle = `rgba(239, 68, 68, ${0.42 * pulse})`;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, W - 8, H - 8);
+
+      // Dual corner industrial warning beacons (top-left & top-right)
+      const beacons = [18, W - 18];
+      for (const bx of beacons) {
+        const by = 45;
+        ctx.beginPath();
+        ctx.arc(bx, by, 22, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(239, 68, 68, ${0.26 * pulse})`;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(bx, by, 7, 0, Math.PI * 2);
+        ctx.fillStyle = pulse > 0.5 ? '#ef4444' : '#f59e0b';
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     _drawStageBanner(ctx) {
       const alpha = Math.min(1, this.level.stageBannerTimer);
       ctx.save();
@@ -727,7 +804,7 @@
         by + 52
       );
       ctx.fillText(
-        `2. Match both Target Voltages within ±${this.level.cfg.TOLERANCE_VOLTS} V to clear red warnings and earn higher accuracy score bonuses.`,
+        `2. Match both Target Voltages within ±${this.level.cfg.TOLERANCE_VOLTS} V across all ${this.level.stages.length} challenges before the 90s timer runs out.`,
         bx + 20,
         by + 74
       );

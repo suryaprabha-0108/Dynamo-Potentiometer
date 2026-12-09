@@ -9,8 +9,8 @@
 
   DynamoGame.CONFIG = Object.freeze({
     GAME_TITLE: 'DYNAMO POTENTIOMETER',
-    VERSION: '0.4.0',
-    PHASE: '4/30',
+    VERSION: '0.5.0',
+    PHASE: '5/30',
     LOGICAL_WIDTH: 1280,
     LOGICAL_HEIGHT: 720,
     POTENTIOMETER: Object.freeze({
@@ -29,14 +29,16 @@
       TOLERANCE_VOLTS: 2,
       HOLD_DURATION_SEC: 1.0,
       TIME_LIMIT_SEC: 90,
+      LOW_TIME_WARNING_SEC: 15,
       STAGE_BASE_SCORE: 200,
       STAGE_ACCURACY_BONUS: 100,
       TIME_BONUS_PER_SEC: 5,
       STAGES: Object.freeze([
         { id: 1, label: 'Initial Split', targetA: 65, targetB: 35 },
-        { id: 2, label: 'Load Shift East', targetA: 30, targetB: 70 },
-        { id: 3, label: 'Peak West Feed', targetA: 78, targetB: 22 },
-        { id: 4, label: 'Final Calibration', targetA: 42, targetB: 58 },
+        { id: 2, label: 'East Surge', targetA: 30, targetB: 70 },
+        { id: 3, label: 'West Peak', targetA: 80, targetB: 20 },
+        { id: 4, label: 'Cross-Feed', targetA: 42, targetB: 58 },
+        { id: 5, label: 'Grid Lock', targetA: 55, targetB: 45 },
       ]),
     }),
     PALETTE: Object.freeze({

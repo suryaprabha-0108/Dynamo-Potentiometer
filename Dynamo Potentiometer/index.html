@@ -123,8 +123,11 @@
 
       <div class="hud-center">
         <span id="hud-status-led" class="status-led status-led--red" aria-hidden="true"></span>
-        <span id="hud-status-text" class="hud-status-text hud-status-text--warning">A: 50V | B: 50V | ACC: 85% &mdash;
-          IMBALANCE WARNING</span>
+        <span id="hud-status-text" class="hud-status-text hud-status-text--warning">A: 50V | B: 50V | ACC: 85% &mdash; IMBALANCE</span>
+        <span class="hud-pill" title="Challenge Progress">
+          CH <strong id="hud-challenge-progress">1/5</strong>
+        </span>
+        <span id="hud-timer" class="hud-pill hud-timer" title="Time Remaining">01:30</span>
       </div>
 
       <div class="hud-right">
@@ -171,10 +174,11 @@
           </div>
 
           <div class="instruction-block">
-            <h3>3. Accuracy &amp; Calibration Objective</h3>
+            <h3>3. Timed Calibration Objective (5 Challenges)</h3>
             <p>
               Match both target voltages within <code>&plusmn;2 V</code> to switch red warning indicators to green
-              balanced status. Higher calibration accuracy awards bonus score points across all 4 stages.
+              balanced status. Complete all <strong>5 challenges</strong> within <strong>90 seconds</strong> to earn
+              accuracy and time bonuses and set a new Best Score!
             </p>
           </div>
         </div>
@@ -186,7 +190,7 @@
         </footer>
       </div>
     </div>
-    <!-- Level Complete / Retry Result Overlay -->
+    <!-- Level Complete / Game Over Result Overlay -->
     <div id="level-result-modal" class="modal-overlay hidden" role="dialog" aria-modal="true"
       aria-labelledby="result-title" aria-hidden="true">
       <div id="level-result-card" class="modal-card result-card result-card--complete">
@@ -195,10 +199,11 @@
             <span id="result-eyebrow" class="modal-eyebrow">LEVEL 1 OBJECTIVE ACHIEVED</span>
             <h2 id="result-title" class="modal-title">Level Complete!</h2>
           </div>
+          <span id="result-new-best" class="new-best-badge hidden">NEW BEST SCORE!</span>
         </header>
 
         <p id="result-subtitle" class="result-subtitle">
-          Training Station Motor A and Motor B voltages balanced across all stages.
+          All 5 challenges calibrated with remaining time bonus.
         </p>
 
         <div class="result-stats-grid">
@@ -207,16 +212,16 @@
             <span id="result-score" class="result-stat-value result-stat-value--cyan">0</span>
           </div>
           <div class="result-stat">
-            <span class="result-stat-label">STAGES CLEARED</span>
-            <span id="result-stages" class="result-stat-value">4 / 4</span>
+            <span class="result-stat-label">ACCURACY</span>
+            <span id="result-accuracy" class="result-stat-value result-stat-value--green">0%</span>
           </div>
           <div class="result-stat">
-            <span class="result-stat-label">TIME REMAINING</span>
-            <span id="result-time" class="result-stat-value">0s left</span>
+            <span class="result-stat-label">BEST SCORE</span>
+            <span id="result-best" class="result-stat-value result-stat-value--amber">0</span>
           </div>
           <div class="result-stat">
-            <span class="result-stat-label">ACCURACY + TIME BONUS</span>
-            <span id="result-bonus" class="result-stat-value result-stat-value--amber">+0</span>
+            <span class="result-stat-label">CHALLENGES</span>
+            <span id="result-stages" class="result-stat-value">0 / 5</span>
           </div>
         </div>
 
@@ -239,6 +244,7 @@
   <script defer src="src/core/InputManager.js"></script>
   <script defer src="src/scenes/BaseScene.js"></script>
   <script defer src="src/renderers/HydroStationRenderer.js"></script>
+  <script defer src="src/systems/StorageManager.js"></script>
   <script defer src="src/systems/VoltageCalibrationSystem.js"></script>
   <script defer src="src/levels/TrainingStationLevel.js"></script>
   <script defer src="src/renderers/TrainingStationRenderer.js"></script>

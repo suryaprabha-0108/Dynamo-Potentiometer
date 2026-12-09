@@ -1,7 +1,8 @@
 /**
  * Gameplay model for Level 1: Training Station.
- * Integrates VoltageCalibrationSystem (constant 100V bus), smooth slider motion,
- * tolerance checking, accuracy-based scoring, timer, and HUD telemetry events.
+ * Integrates VoltageCalibrationSystem (constant 100V bus), 5 timed challenges,
+ * 90s countdown timer with 15s warning state, accuracy + time scoring,
+ * and persistent best score storage.
  */
 (function (global) {
   'use strict';
@@ -11,9 +12,11 @@
   class TrainingStationLevel {
     /**
      * @param {DynamoGame.EventBus} eventBus
+     * @param {DynamoGame.StorageManager} [storage]
      */
-    constructor(eventBus) {
+    constructor(eventBus, storage) {
       this.eventBus = eventBus;
+      this.storage = storage || new DynamoGame.StorageManager();
       this.cfg = DynamoGame.CONFIG.TRAINING_LEVEL;
       this.calibrationSystem = new DynamoGame.VoltageCalibrationSystem({
         totalVoltage: this.cfg.TOTAL_VOLTAGE,
@@ -32,11 +35,13 @@
       this.stageIndex = 0;
 
       this.score = 0;
+      this.bestScore = this.storage.getBestScore(1);
       this.accuracyBonusTotal = 0;
       this.stagePrecisionSamples = [];
       this.timeBonus = 0;
       this.elapsedTime = 0;
       this.timeRemaining = this.cfg.TIME_LIMIT_SEC;
+      this._lastReportedSecond = Math.ceil(this.timeRemaining);
       this.holdElapsed = 0;
       this.status = 'playing'; // 'playing' | 'completed' | 'timedOut'
 
@@ -59,8 +64,20 @@
       return this.status === 'completed' ? this.stages.length : this.stageIndex;
     }
 
+    getProgressRatio() {
+      return this.getCompletedCount() / this.stages.length;
+    }
+
     getHoldProgress() {
       return Math.min(1, this.holdElapsed / this.cfg.HOLD_DURATION_SEC);
+    }
+
+    isLowTimeWarning() {
+      return (
+        this.status === 'playing' &&
+        this.timeRemaining > 0 &&
+        this.timeRemaining <= this.cfg.LOW_TIME_WARNING_SEC
+      );
     }
 
     /**
@@ -109,8 +126,12 @@
         sliderRatio: this.sliderRatio,
         calibration: this.calibration,
         score: this.score,
+        bestScore: this.bestScore,
         stageNumber: Math.min(this.stages.length, this.stageIndex + 1),
+        completedCount: this.getCompletedCount(),
         totalStages: this.stages.length,
+        timeRemaining: Math.ceil(this.timeRemaining),
+        lowTimeWarning: this.isLowTimeWarning(),
         status: this.status,
       };
     }
@@ -158,16 +179,28 @@
         this.stageBannerTimer = Math.max(0, this.stageBannerTimer - dt);
       }
 
+      // Timer pauses automatically when paused, completed, or timedOut
       if (options.paused || this.status !== 'playing') return;
 
       this.elapsedTime += dt;
       this.timeRemaining = Math.max(0, this.timeRemaining - dt);
 
+      const currentSec = Math.ceil(this.timeRemaining);
+      if (currentSec !== this._lastReportedSecond) {
+        this._lastReportedSecond = currentSec;
+        this.eventBus.emit('training:telemetryUpdated', this.getTelemetrySnapshot());
+      }
+
       if (this.timeRemaining <= 0) {
         this.status = 'timedOut';
+        const bestResult = this.storage.saveBestScore(1, this.score);
+        this.bestScore = bestResult.bestScore;
+
         this.eventBus.emit('training:telemetryUpdated', this.getTelemetrySnapshot());
         this.eventBus.emit('training:timedOut', {
           score: this.score,
+          bestScore: this.bestScore,
+          isNewBest: bestResult.isNewBest,
           completedStages: this.stageIndex,
           totalStages: this.stages.length,
           averageAccuracyPct: this._computeAverageAccuracy(),
@@ -206,11 +239,12 @@
       this.holdElapsed = 0;
 
       const completedNum = this.stageIndex + 1;
-      this.stageBannerText = `STAGE ${completedNum} BALANCED! +${scoreResult.totalStageScore} PTS (${scoreResult.precisionPct}% ACC)`;
+      this.stageBannerText = `CHALLENGE ${completedNum}/${this.stages.length} CLEARED! +${scoreResult.totalStageScore} PTS`;
       this.stageBannerTimer = 2.2;
 
       this.eventBus.emit('training:stageCompleted', {
         stageNumber: completedNum,
+        totalStages: this.stages.length,
         score: this.score,
         stageScore: scoreResult.totalStageScore,
         accuracyBonus: scoreResult.accuracyBonus,
@@ -218,13 +252,19 @@
       });
 
       if (this.stageIndex + 1 >= this.stages.length) {
+        // Stop timer immediately upon completing all 5 challenges and award time bonus
         this.timeBonus = Math.round(this.timeRemaining) * this.cfg.TIME_BONUS_PER_SEC;
         this.score += this.timeBonus;
         this.status = 'completed';
 
+        const bestResult = this.storage.saveBestScore(1, this.score);
+        this.bestScore = bestResult.bestScore;
+
         this.eventBus.emit('training:telemetryUpdated', this.getTelemetrySnapshot());
         this.eventBus.emit('training:completed', {
           score: this.score,
+          bestScore: this.bestScore,
+          isNewBest: bestResult.isNewBest,
           timeBonus: this.timeBonus,
           accuracyBonusTotal: this.accuracyBonusTotal,
           averageAccuracyPct: this._computeAverageAccuracy(),
