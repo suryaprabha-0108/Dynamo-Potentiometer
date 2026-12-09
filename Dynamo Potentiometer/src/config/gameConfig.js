@@ -9,8 +9,8 @@
 
   DynamoGame.CONFIG = Object.freeze({
     GAME_TITLE: 'DYNAMO POTENTIOMETER',
-    VERSION: '0.8.0',
-    PHASE: '8/30',
+    VERSION: '0.9.0',
+    PHASE: '9/30',
     LOGICAL_WIDTH: 1280,
     LOGICAL_HEIGHT: 720,
     POTENTIOMETER: Object.freeze({
@@ -72,6 +72,21 @@
           { id: 3, label: 'Master Core Sync', targetA: 73, targetB: 27 },
         ]),
       }),
+    }),
+    TWIN_MOTOR_LEVEL: Object.freeze({
+      MAX_VOLTAGE: 100,
+      DEFAULT_VOLTAGE_A: 50,
+      DEFAULT_VOLTAGE_B: 50,
+      SLIDER_STEP_VOLTS: 1,
+      SLIDER_KEYBOARD_SPEED: 34,
+      TOLERANCE_VOLTS: 2,
+      HOLD_DURATION_SEC: 1.1,
+      STAGE_BASE_SCORE: 250,
+      STAGES: Object.freeze([
+        { id: 1, label: 'Dual Startup Sync', targetA: 64, targetB: 48 },
+        { id: 2, label: 'High-Load Coupling', targetA: 78, targetB: 62 },
+        { id: 3, label: 'Asymmetric Bus Lock', targetA: 38, targetB: 80 },
+      ]),
     }),
     PALETTE: Object.freeze({
       skyTop: '#0b141d',

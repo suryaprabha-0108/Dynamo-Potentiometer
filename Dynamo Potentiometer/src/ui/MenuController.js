@@ -96,6 +96,61 @@
       this.eventBus.on('state:instructionsChanged', () => this._syncUI());
       this.eventBus.on('progress:levelUnlocked', () => this._syncUI());
       this.eventBus.on('training:telemetryUpdated', (telemetry) => this._updateHudTelemetry(telemetry));
+      this.eventBus.on('twinMotor:telemetryUpdated', (telemetry) => this._updateTwinMotorHud(telemetry));
+    }
+
+    _updateTwinMotorHud(telemetry) {
+      if (!telemetry || this.state.activeLevelId !== 2) return;
+      const sync = telemetry.sync;
+      const isSync = sync?.syncStatus === 'synchronized';
+      const isDrift = sync?.syncStatus === 'drifting';
+      const syncPct = sync?.syncPct ?? 0;
+
+      if (this.els.hudStatusLed) {
+        this.els.hudStatusLed.classList.toggle('status-led--green', isSync);
+        this.els.hudStatusLed.classList.toggle('status-led--amber', isDrift);
+        this.els.hudStatusLed.classList.toggle('status-led--red', !isSync && !isDrift);
+      }
+
+      if (this.els.hudStatusText) {
+        this.els.hudStatusText.classList.toggle('hud-status-text--balanced', isSync);
+        this.els.hudStatusText.classList.toggle('hud-status-text--warning', !isSync);
+        const label = isSync ? 'SYNCHRONIZED' : isDrift ? 'PHASE DRIFT' : 'DESYNCHRONIZED';
+        this.els.hudStatusText.textContent =
+          `A: ${telemetry.voltageA}V | B: ${telemetry.voltageB}V — ${label}`;
+      }
+
+      if (this.els.hudStabilityBar) {
+        this.els.hudStabilityBar.style.width = `${syncPct}%`;
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--stable', isSync);
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--unstable', isDrift);
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--critical', !isSync && !isDrift);
+      }
+
+      if (this.els.hudStabilityPct) {
+        this.els.hudStabilityPct.textContent = `${syncPct}%`;
+        this.els.hudStabilityPct.classList.toggle('hud-stability-pct--stable', isSync);
+        this.els.hudStabilityPct.classList.toggle('hud-stability-pct--critical', !isSync && !isDrift);
+      }
+
+      if (this.els.hudChallengeProgress) {
+        this.els.hudChallengeProgress.textContent =
+          `${telemetry.stageNumber ?? 1}/${telemetry.totalStages ?? 3}`;
+        this.els.hudChallengeProgress.parentElement?.classList.remove('hud-pill--master');
+        const prefixNode = this.els.hudChallengeProgress.previousSibling;
+        if (prefixNode && prefixNode.nodeType === 3) {
+          prefixNode.textContent = 'SYNC ';
+        }
+      }
+
+      if (this.els.hudTimer) {
+        this.els.hudTimer.textContent = 'TWIN BAY';
+        this.els.hudTimer.classList.remove('hud-timer--warning');
+      }
+
+      if (this.els.hudSurgePill) {
+        this.els.hudSurgePill.classList.add('hidden');
+      }
     }
 
     _updateHudTelemetry(telemetry) {

@@ -205,6 +205,51 @@
         </footer>
       </div>
     </div>
+    <!-- Level 2 Introduction Screen -->
+    <div id="level2-intro-modal" class="modal-overlay hidden" role="dialog" aria-modal="true"
+      aria-labelledby="l2-intro-title" aria-hidden="true">
+      <div class="modal-card level2-intro-card">
+        <header class="modal-header">
+          <div>
+            <span class="modal-eyebrow modal-eyebrow--amber">LEVEL 02 // DUAL-BAY BRIEFING</span>
+            <h2 id="l2-intro-title" class="modal-title">Twin Motor Challenge</h2>
+          </div>
+          <span class="phase-tag">SECTOR 02 UNLOCKED</span>
+        </header>
+
+        <p class="result-subtitle">
+          Welcome to the <strong>Twin-Bay Pelton Generator Hall</strong>. Unlike Training Station, Motor A and Motor B
+          now operate on independent power feeds with separate target voltages.
+        </p>
+
+        <div class="modal-body">
+          <div class="instruction-block instruction-block--amber">
+            <h3>Independent Motor Controls</h3>
+            <p>
+              Adjust <strong>Motor A</strong> using the left slider or <code>A</code> / <code>D</code> keys, and
+              adjust <strong>Motor B</strong> using the right slider or <code>&larr;</code> / <code>&rarr;</code> keys.
+            </p>
+          </div>
+          <div class="instruction-block instruction-block--amber">
+            <h3>Motor Synchronization Meter</h3>
+            <p>
+              Match both separate targets within <code>&plusmn;2 V</code> to align the dual phase waves and lock in
+              <strong>100% Synchronization</strong> across all 3 calibration stages.
+            </p>
+          </div>
+        </div>
+
+        <footer class="result-actions">
+          <button id="btn-l2-start" class="btn btn--primary" type="button">
+            &#9654; Start Challenge
+          </button>
+          <button id="btn-l2-back" class="btn btn--secondary" type="button">
+            &larr; Back to Level Selection
+          </button>
+        </footer>
+      </div>
+    </div>
+
     <!-- Level 1 Victory / Game Over Result Overlay -->
     <div id="level-result-modal" class="modal-overlay hidden" role="dialog" aria-modal="true"
       aria-labelledby="result-title" aria-hidden="true">
@@ -274,11 +319,16 @@
   <script defer src="src/systems/PowerSurgeSystem.js"></script>
   <script defer src="src/levels/TrainingStationLevel.js"></script>
   <script defer src="src/renderers/TrainingStationRenderer.js"></script>
+  <script defer src="src/levels/TwinMotorLevel.js"></script>
+  <script defer src="src/renderers/TwinMotorBackdropRenderer.js"></script>
+  <script defer src="src/renderers/TwinMotorRenderer.js"></script>
   <script defer src="src/ui/PotentiometerPanel.js"></script>
   <script defer src="src/scenes/MenuBackdropScene.js"></script>
   <script defer src="src/scenes/StationScene.js"></script>
+  <script defer src="src/scenes/TwinMotorScene.js"></script>
   <script defer src="src/ui/MenuController.js"></script>
   <script defer src="src/ui/LevelSelectController.js"></script>
+  <script defer src="src/ui/Level2IntroController.js"></script>
   <script defer src="src/ui/LevelResultController.js"></script>
   <script defer src="src/core/GameEngine.js"></script>
   <script defer src="src/main.js"></script>

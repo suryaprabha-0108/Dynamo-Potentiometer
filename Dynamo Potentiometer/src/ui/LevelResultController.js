@@ -46,7 +46,15 @@
         this._show('timedOut', summary);
       });
 
+      this.eventBus.on('twinMotor:completed', (summary) => {
+        this._show('twinComplete', summary);
+      });
+
       this.eventBus.on('training:reset', () => {
+        this.hide();
+      });
+
+      this.eventBus.on('twinMotor:reset', () => {
         this.hide();
       });
 
@@ -58,7 +66,11 @@
 
       this.els.btnRetry?.addEventListener('click', () => {
         this.hide();
-        this.eventBus.emit('training:requestRetry');
+        if (this.state.activeLevelId === 2) {
+          this.eventBus.emit('twinMotor:requestRetry');
+        } else {
+          this.eventBus.emit('training:requestRetry');
+        }
       });
 
       this.els.btnBackLevels?.addEventListener('click', () => {
@@ -74,7 +86,8 @@
 
     _show(outcome, summary) {
       if (!this.els.modal) return;
-      const isComplete = outcome === 'completed';
+      const isComplete = outcome === 'completed' || outcome === 'twinComplete';
+      const isTwin = outcome === 'twinComplete';
 
       if (this.els.card) {
         this.els.card.classList.toggle('result-card--complete', isComplete);
@@ -83,26 +96,37 @@
       }
 
       if (this.els.eyebrow) {
-        this.els.eyebrow.textContent = isComplete
-          ? 'TRAINING STATION MASTERED'
-          : summary.isMasterChallenge
-            ? 'MASTER COUNTDOWN EXPIRED'
-            : 'TIME EXPIRED — STATION TRIPPED';
+        this.els.eyebrow.textContent = isTwin
+          ? 'TWIN MOTOR BAY SYNCHRONIZED'
+          : isComplete
+            ? 'TRAINING STATION MASTERED'
+            : summary.isMasterChallenge
+              ? 'MASTER COUNTDOWN EXPIRED'
+              : 'TIME EXPIRED — STATION TRIPPED';
       }
 
       if (this.els.title) {
-        this.els.title.textContent = isComplete ? 'Level 1 Victory!' : 'Game Over';
+        this.els.title.textContent = isTwin
+          ? 'Level 2 Phase Synced!'
+          : isComplete
+            ? 'Level 1 Victory!'
+            : 'Game Over';
       }
 
       if (this.els.subtitle) {
-        const timeBonus = summary.timeBonus ?? 0;
-        const stabBonus = summary.stabilityBonusTotal ?? 0;
-        const surgeBonus = summary.surgeBonusTotal ?? 0;
-        this.els.subtitle.textContent = isComplete
-          ? `All 5 challenges and the Final Master Challenge stabilized (+${timeBonus} time, +${stabBonus} stability, +${surgeBonus} surge bonus).`
-          : summary.isMasterChallenge
-            ? `Reached Master Challenge (${summary.masterCompletedCount ?? 0}/${summary.masterTotalStages ?? 3}). Try again to unlock Level 2!`
-            : `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} challenges before time expired.`;
+        if (isTwin) {
+          this.els.subtitle.textContent =
+            'Both independent motors synchronized across all target distributions. Twin Motor Bay is calibrated for upcoming challenges.';
+        } else {
+          const timeBonus = summary.timeBonus ?? 0;
+          const stabBonus = summary.stabilityBonusTotal ?? 0;
+          const surgeBonus = summary.surgeBonusTotal ?? 0;
+          this.els.subtitle.textContent = isComplete
+            ? `All 5 challenges and the Final Master Challenge stabilized (+${timeBonus} time, +${stabBonus} stability, +${surgeBonus} surge bonus).`
+            : summary.isMasterChallenge
+              ? `Reached Master Challenge (${summary.masterCompletedCount ?? 0}/${summary.masterTotalStages ?? 3}). Try again to unlock Level 2!`
+              : `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} challenges before time expired.`;
+        }
       }
 
       if (this.els.newBestBadge) {
@@ -110,7 +134,7 @@
       }
 
       if (this.els.unlockBanner) {
-        this.els.unlockBanner.classList.toggle('hidden', !isComplete);
+        this.els.unlockBanner.classList.toggle('hidden', outcome !== 'completed');
       }
 
       if (this.els.score) {
@@ -118,7 +142,9 @@
       }
 
       if (this.els.accuracy) {
-        this.els.accuracy.textContent = `${summary.averageAccuracyPct ?? 0}%`;
+        this.els.accuracy.textContent = `${
+          isTwin ? (summary.averageSyncPct ?? 100) : (summary.averageAccuracyPct ?? 0)
+        }%`;
       }
 
       if (this.els.completionTime) {

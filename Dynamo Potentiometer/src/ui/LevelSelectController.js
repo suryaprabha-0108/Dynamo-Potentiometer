@@ -166,7 +166,10 @@
       cardEl.classList.add('level-card--shake');
 
       if (this.els.feedbackBanner) {
-        this.els.feedbackBanner.textContent = `${level.code} (${level.name}) is currently locked. Launch Level 1 — Training Station to begin.`;
+        this.els.feedbackBanner.textContent =
+          level.id === 2
+            ? `${level.code} (${level.name}) is locked! Complete Level 1 (Training Station) and its Final Master Challenge to unlock.`
+            : `${level.code} (${level.name}) is currently locked. Complete prior sectors to unlock.`;
         this.els.feedbackBanner.classList.add('level-feedback--alert');
         if (this._feedbackTimer) {
           clearTimeout(this._feedbackTimer);
@@ -195,6 +198,14 @@
 
       this.eventBus.on('progress:levelUnlocked', () => {
         this._renderLevelCards();
+      });
+
+      this.eventBus.on('level:lockedAttempt', ({ level }) => {
+        if (!level) return;
+        const cardEl = this.els.levelGrid?.querySelector(`[data-level-id="${level.id}"]`);
+        if (cardEl) {
+          this._triggerLockedFeedback(level, cardEl);
+        }
       });
     }
 

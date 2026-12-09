@@ -1,0 +1,835 @@
+/**
+ * 2D Canvas renderer and dual-slider interaction handler for Level 2: Twin Motor Challenge.
+ * Draws independent Motor A & Motor B consoles with separate voltage meters and sliders,
+ * a central Motor Synchronization Meter with live dual-phase oscilloscope,
+ * balanced/unbalanced indicators, and a toggleable Level 2 tutorial guide.
+ */
+(function (global) {
+  'use strict';
+
+  const DynamoGame = (global.DynamoGame = global.DynamoGame || {});
+
+  const COLORS = Object.freeze({
+    green: '#22c55e',
+    greenLight: '#86efac',
+    greenSoft: 'rgba(34, 197, 94, 0.2)',
+    red: '#ef4444',
+    redLight: '#fca5a5',
+    redSoft: 'rgba(239, 68, 68, 0.18)',
+    amber: '#f59e0b',
+    amberLight: '#fde68a',
+    amberSoft: 'rgba(245, 158, 11, 0.2)',
+    cyan: '#22d3ee',
+  });
+
+  class TwinMotorRenderer {
+    /**
+     * @param {DynamoGame.TwinMotorLevel} level
+     */
+    constructor(level) {
+      this.level = level;
+      this.time = 0;
+
+      // Independent slider tracks and fine buttons for Motor A (left) and Motor B (right)
+      this.trackA = { x: 80, y: 462, w: 304, h: 16 };
+      this.minusABtn = { x: 80, y: 504, w: 66, h: 34 };
+      this.plusABtn = { x: 318, y: 504, w: 66, h: 34 };
+
+      this.trackB = { x: 896, y: 462, w: 304, h: 16 };
+      this.minusBBtn = { x: 896, y: 504, w: 66, h: 34 };
+      this.plusBBtn = { x: 1134, y: 504, w: 66, h: 34 };
+
+      this.tutorialBtn = { x: 1052, y: 16, w: 196, h: 58 };
+
+      this.draggingTarget = null; // 'A' | 'B' | null
+      this.hoveringSlider = null; // 'A' | 'B' | null
+      this.hoveredButton = null; // 'minusA' | 'plusA' | 'minusB' | 'plusB' | 'tutorial' | null
+    }
+
+    update(dt) {
+      this.time += dt;
+    }
+
+    getThumbCenter(which) {
+      const track = which === 'A' ? this.trackA : this.trackB;
+      const volts = which === 'A' ? this.level.visualVoltageA : this.level.visualVoltageB;
+      const ratio = Math.max(0, Math.min(1, volts / this.level.maxVoltage));
+      return {
+        x: track.x + ratio * track.w,
+        y: track.y + track.h / 2,
+      };
+    }
+
+    handlePointerDown(pt) {
+      if (this._pointInRect(pt, this.tutorialBtn)) {
+        this.level.toggleTutorial();
+        return true;
+      }
+
+      if (this.level.status !== 'playing') return false;
+
+      if (this._pointInRect(pt, this.minusABtn)) {
+        this.level.nudgeVoltageA(-this.level.cfg.SLIDER_STEP_VOLTS);
+        return true;
+      }
+      if (this._pointInRect(pt, this.plusABtn)) {
+        this.level.nudgeVoltageA(this.level.cfg.SLIDER_STEP_VOLTS);
+        return true;
+      }
+      if (this._pointInRect(pt, this.minusBBtn)) {
+        this.level.nudgeVoltageB(-this.level.cfg.SLIDER_STEP_VOLTS);
+        return true;
+      }
+      if (this._pointInRect(pt, this.plusBBtn)) {
+        this.level.nudgeVoltageB(this.level.cfg.SLIDER_STEP_VOLTS);
+        return true;
+      }
+
+      if (this._inSliderHitArea(pt, this.trackA)) {
+        this.draggingTarget = 'A';
+        this._updateSliderFromX('A', pt.x);
+        return true;
+      }
+      if (this._inSliderHitArea(pt, this.trackB)) {
+        this.draggingTarget = 'B';
+        this._updateSliderFromX('B', pt.x);
+        return true;
+      }
+
+      return false;
+    }
+
+    handlePointerMove(pt) {
+      const hitA = this._inSliderHitArea(pt, this.trackA);
+      const hitB = this._inSliderHitArea(pt, this.trackB);
+      this.hoveringSlider = this.level.status === 'playing' ? (hitA ? 'A' : hitB ? 'B' : null) : null;
+
+      if (this._pointInRect(pt, this.tutorialBtn)) {
+        this.hoveredButton = 'tutorial';
+      } else if (this.level.status === 'playing' && this._pointInRect(pt, this.minusABtn)) {
+        this.hoveredButton = 'minusA';
+      } else if (this.level.status === 'playing' && this._pointInRect(pt, this.plusABtn)) {
+        this.hoveredButton = 'plusA';
+      } else if (this.level.status === 'playing' && this._pointInRect(pt, this.minusBBtn)) {
+        this.hoveredButton = 'minusB';
+      } else if (this.level.status === 'playing' && this._pointInRect(pt, this.plusBBtn)) {
+        this.hoveredButton = 'plusB';
+      } else {
+        this.hoveredButton = null;
+      }
+
+      if (this.draggingTarget) {
+        this._updateSliderFromX(this.draggingTarget, pt.x);
+      }
+    }
+
+    handlePointerUp() {
+      this.draggingTarget = null;
+    }
+
+    handleWheel(evt) {
+      if (this.level.status !== 'playing') return false;
+      const boxA = { x: 48, y: 94, w: 368, h: 468 };
+      const boxB = { x: 864, y: 94, w: 368, h: 468 };
+      const step = evt.deltaY < 0 ? 2 : -2;
+
+      if (this._pointInRect(evt, boxA)) {
+        this.level.nudgeVoltageA(step);
+        return true;
+      }
+      if (this._pointInRect(evt, boxB)) {
+        this.level.nudgeVoltageB(step);
+        return true;
+      }
+      return false;
+    }
+
+    _inSliderHitArea(pt, track) {
+      return this._pointInRect(pt, {
+        x: track.x - 18,
+        y: track.y - 24,
+        w: track.w + 36,
+        h: 64,
+      });
+    }
+
+    _updateSliderFromX(which, px) {
+      const track = which === 'A' ? this.trackA : this.trackB;
+      const clampedX = Math.max(track.x, Math.min(track.x + track.w, px));
+      const volts = Math.round(((clampedX - track.x) / track.w) * this.level.maxVoltage);
+      if (which === 'A') {
+        this.level.setVoltageA(volts);
+      } else {
+        this.level.setVoltageB(volts);
+      }
+    }
+
+    _pointInRect(pt, r) {
+      return pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h;
+    }
+
+    render(ctx) {
+      const P = DynamoGame.CONFIG.PALETTE;
+      const stage = this.level.getCurrentStage();
+      const sync = this.level.syncState;
+
+      // Subtle atmospheric dim for crisp instrumentation contrast
+      ctx.save();
+      ctx.fillStyle = 'rgba(12, 10, 9, 0.28)';
+      ctx.fillRect(0, 0, DynamoGame.CONFIG.LOGICAL_WIDTH, DynamoGame.CONFIG.LOGICAL_HEIGHT);
+      ctx.restore();
+
+      this._drawTopCards(ctx, P, sync);
+      this._drawSyncConduits(ctx, sync);
+
+      // Left: Independent Motor A Console
+      this._drawMotorConsole(ctx, {
+        which: 'A',
+        x: 48,
+        y: 94,
+        w: 368,
+        h: 468,
+        title: 'MOTOR A (INDEPENDENT)',
+        subtitle: 'NORTH BAY PELTON DRIVE',
+        keyHint: 'KEYS: A / D',
+        voltage: this.level.voltageA,
+        target: stage.targetA,
+        error: sync.errorA,
+        isBalanced: sync.motorABalanced,
+        rotorAngle: this.level.rotorAAngle,
+        track: this.trackA,
+        minusBtn: this.minusABtn,
+        plusBtn: this.plusABtn,
+        minusHover: this.hoveredButton === 'minusA',
+        plusHover: this.hoveredButton === 'plusA',
+        accent: COLORS.cyan,
+        P,
+      });
+
+      // Center: Twin-Motor Synchronization Console
+      this._drawSynchronizationConsole(ctx, P, stage, sync);
+
+      // Right: Independent Motor B Console
+      this._drawMotorConsole(ctx, {
+        which: 'B',
+        x: 864,
+        y: 94,
+        w: 368,
+        h: 468,
+        title: 'MOTOR B (INDEPENDENT)',
+        subtitle: 'SOUTH BAY PELTON DRIVE',
+        keyHint: 'KEYS: ← / →',
+        voltage: this.level.voltageB,
+        target: stage.targetB,
+        error: sync.errorB,
+        isBalanced: sync.motorBBalanced,
+        rotorAngle: this.level.rotorBAngle,
+        track: this.trackB,
+        minusBtn: this.minusBBtn,
+        plusBtn: this.plusBBtn,
+        minusHover: this.hoveredButton === 'minusB',
+        plusHover: this.hoveredButton === 'plusB',
+        accent: COLORS.amber,
+        P,
+      });
+
+      if (this.level.stageBannerTimer > 0) {
+        this._drawStageBanner(ctx);
+      }
+
+      if (this.level.tutorialVisible) {
+        this._drawTutorialBanner(ctx, P);
+      }
+    }
+
+    _drawTopCards(ctx, P, sync) {
+      // 1. Score & Best Card
+      this._drawCardShell(ctx, 32, 16, 224, 58, COLORS.amber);
+      ctx.fillStyle = P.textMuted;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('LEVEL 2 SCORE', 46, 35);
+
+      ctx.fillStyle = COLORS.amberLight;
+      ctx.textAlign = 'right';
+      ctx.fillText(`BEST ${String(this.level.bestScore).padStart(4, '0')}`, 242, 35);
+
+      ctx.fillStyle = P.textLight;
+      ctx.font = 'bold 23px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(String(this.level.score).padStart(4, '0'), 46, 62);
+
+      // 2. Twin-Motor Challenge Progress Card
+      const syncColor =
+        sync.syncStatus === 'synchronized'
+          ? COLORS.green
+          : sync.syncStatus === 'drifting'
+            ? COLORS.amber
+            : COLORS.red;
+      this._drawCardShell(ctx, 272, 16, 528, 58, syncColor);
+
+      const completed = this.level.getCompletedCount();
+      const total = this.level.stages.length;
+      const activeNum = Math.min(total, this.level.stageIndex + 1);
+
+      ctx.fillStyle = P.textMuted;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`TWIN MOTOR STAGE ${activeNum}/${total} (${completed}/${total} DONE)`, 288, 34);
+
+      ctx.fillStyle = COLORS.amberLight;
+      ctx.textAlign = 'right';
+      ctx.fillText('INDEPENDENT DUAL-BUS (0–100V EACH)', 784, 34);
+
+      const segW = 158;
+      const segGap = 11;
+      for (let i = 0; i < total; i++) {
+        const sx = 288 + i * (segW + segGap);
+        const sy = 45;
+        const isDone = i < completed;
+        const isCurrent = i === this.level.stageIndex && this.level.status !== 'completed';
+        ctx.fillStyle = isDone
+          ? COLORS.green
+          : isCurrent
+            ? sync.bothBalanced
+              ? COLORS.greenSoft
+              : COLORS.amberSoft
+            : '#221c18';
+        this._roundRect(ctx, sx, sy, segW, 14, 4);
+        ctx.fill();
+        if (isCurrent) {
+          ctx.strokeStyle = syncColor;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+
+      // 3. Real-Time Synchronization Status Card
+      this._drawCardShell(ctx, 816, 16, 220, 58, syncColor);
+      ctx.fillStyle = P.textMuted;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('SYNC STATUS', 832, 35);
+
+      ctx.fillStyle =
+        sync.syncStatus === 'synchronized'
+          ? COLORS.greenLight
+          : sync.syncStatus === 'drifting'
+            ? COLORS.amberLight
+            : COLORS.redLight;
+      ctx.font = 'bold 18px Consolas, monospace';
+      const label =
+        sync.syncStatus === 'synchronized'
+          ? 'SYNCHRONIZED'
+          : sync.syncStatus === 'drifting'
+            ? 'PHASE DRIFT'
+            : 'DESYNCHRONIZED';
+      ctx.fillText(label, 832, 60);
+
+      // 4. Tutorial Toggle Button
+      const tb = this.tutorialBtn;
+      const tbHover = this.hoveredButton === 'tutorial';
+      this._drawCardShell(ctx, tb.x, tb.y, tb.w, tb.h, tbHover ? COLORS.cyan : '#594637');
+      ctx.fillStyle = P.textMuted;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('LEVEL 2 GUIDE', tb.x + tb.w / 2, tb.y + 21);
+      ctx.fillStyle = this.level.tutorialVisible ? COLORS.amberLight : P.textLight;
+      ctx.font = 'bold 14px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(this.level.tutorialVisible ? 'HIDE TIP ▲' : 'SHOW TIP ▼', tb.x + tb.w / 2, tb.y + 44);
+    }
+
+    _drawSyncConduits(ctx, sync) {
+      const leftCol = sync.motorABalanced ? COLORS.green : COLORS.cyan;
+      const rightCol = sync.motorBBalanced ? COLORS.green : COLORS.amber;
+
+      ctx.save();
+      ctx.strokeStyle = '#332820';
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(416, 232);
+      ctx.lineTo(442, 232);
+      ctx.moveTo(838, 232);
+      ctx.lineTo(864, 232);
+      ctx.stroke();
+
+      ctx.lineWidth = 4;
+      ctx.setLineDash([8, 10]);
+      ctx.strokeStyle = leftCol;
+      ctx.lineDashOffset = -this.time * 48;
+      ctx.beginPath();
+      ctx.moveTo(412, 232);
+      ctx.lineTo(446, 232);
+      ctx.stroke();
+
+      ctx.strokeStyle = rightCol;
+      ctx.lineDashOffset = this.time * 48;
+      ctx.beginPath();
+      ctx.moveTo(834, 232);
+      ctx.lineTo(868, 232);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawMotorConsole(ctx, cfg) {
+      const {
+        which,
+        x,
+        y,
+        w,
+        h,
+        title,
+        subtitle,
+        keyHint,
+        voltage,
+        target,
+        error,
+        isBalanced,
+        rotorAngle,
+        track,
+        minusBtn,
+        plusBtn,
+        minusHover,
+        plusHover,
+        accent,
+        P,
+      } = cfg;
+
+      const borderCol = isBalanced ? COLORS.green : COLORS.red;
+      const stateTextCol = isBalanced ? COLORS.greenLight : COLORS.redLight;
+      const pulse = 0.6 + 0.4 * Math.sin(this.time * 5);
+
+      ctx.save();
+      this._drawCardShell(ctx, x, y, w, h, borderCol, 14);
+
+      // Top accent strip
+      ctx.fillStyle = isBalanced ? COLORS.green : accent;
+      ctx.fillRect(x + 22, y + 2, w - 44, 3);
+
+      // Title & Balanced/Unbalanced Indicator Pill
+      ctx.fillStyle = P.textLight;
+      ctx.font = 'bold 16px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(title, x + 20, y + 32);
+
+      ctx.fillStyle = P.textMuted;
+      ctx.font = '11px Consolas, monospace';
+      ctx.fillText(subtitle, x + 20, y + 49);
+
+      const pillW = 114;
+      const pillX = x + w - pillW - 18;
+      ctx.fillStyle = isBalanced ? COLORS.greenSoft : COLORS.redSoft;
+      this._roundRect(ctx, pillX, y + 18, pillW, 24, 5);
+      ctx.fill();
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.fillStyle = stateTextCol;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(isBalanced ? 'BALANCED' : `UNBALANCED ±${error}V`, pillX + pillW / 2, y + 34);
+
+      // Rotating Pelton Electric Motor Assembly
+      const rcx = x + w / 2;
+      const rcy = y + 132;
+      const radius = 56;
+
+      ctx.beginPath();
+      ctx.arc(rcx, rcy, radius + 16, 0, Math.PI * 2);
+      ctx.fillStyle = isBalanced
+        ? `rgba(34, 197, 94, ${0.12 * pulse})`
+        : `rgba(239, 68, 68, ${0.1 * pulse})`;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(rcx, rcy, radius + 10, 0, Math.PI * 2);
+      ctx.fillStyle = '#120f0d';
+      ctx.fill();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = borderCol;
+      ctx.stroke();
+
+      // Copper poles
+      for (let i = 0; i < 8; i++) {
+        ctx.save();
+        ctx.translate(rcx, rcy);
+        ctx.rotate((i * Math.PI) / 4);
+        ctx.fillStyle = '#c26b38';
+        ctx.fillRect(-5, -radius - 5, 10, 12);
+        ctx.restore();
+      }
+
+      // Spinning Rotor
+      ctx.save();
+      ctx.translate(rcx, rcy);
+      ctx.rotate(rotorAngle);
+      for (let i = 0; i < 6; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI) / 3);
+        ctx.fillStyle = i % 2 === 0 ? '#5c4b3e' : '#3d3129';
+        this._roundRect(ctx, -6, -radius + 10, 12, radius - 14, 3);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.fillStyle = isBalanced ? '#14532d' : '#261a14';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = isBalanced ? COLORS.green : accent;
+      ctx.stroke();
+      ctx.restore();
+
+      // Separate Voltage Meter Readout Box
+      const boxY = y + 210;
+      ctx.fillStyle = '#0d0b0a';
+      this._roundRect(ctx, x + 20, boxY, w - 40, 72, 8);
+      ctx.fill();
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.fillStyle = P.textMuted;
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`MOTOR ${which} VOLTAGE`, x + 34, boxY + 20);
+      ctx.fillStyle = stateTextCol;
+      ctx.font = 'bold 28px Consolas, monospace';
+      ctx.fillText(`${voltage} V`, x + 34, boxY + 54);
+
+      ctx.fillStyle = P.textMuted;
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText('TARGET', x + w - 34, boxY + 20);
+      ctx.fillStyle = COLORS.amberLight;
+      ctx.font = 'bold 23px Consolas, monospace';
+      ctx.fillText(`${target} V`, x + w - 34, boxY + 52);
+
+      // Voltage Meter Bar (0..100V)
+      const barX = x + 24;
+      const barY = y + 296;
+      const barW = w - 48;
+      const barH = 18;
+      ctx.fillStyle = '#0f0c0b';
+      this._roundRect(ctx, barX, barY, barW, barH, 5);
+      ctx.fill();
+      ctx.strokeStyle = '#3b2e25';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      const fillW = Math.max(0, Math.min(barW, (voltage / this.level.maxVoltage) * barW));
+      ctx.fillStyle = isBalanced ? COLORS.green : accent;
+      this._roundRect(ctx, barX + 2, barY + 2, Math.max(0, fillW - 4), barH - 4, 3);
+      ctx.fill();
+
+      const targetX = barX + (target / this.level.maxVoltage) * barW;
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(targetX - 2, barY - 4, 4, barH + 8);
+
+      // Independent Potentiometer Slider
+      ctx.fillStyle = P.textMuted;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('0V', track.x, track.y - 16);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = accent;
+      ctx.fillText(`POTENTIOMETER ${which}`, track.x + track.w / 2, track.y - 16);
+      ctx.fillStyle = P.textMuted;
+      ctx.textAlign = 'right';
+      ctx.fillText('100V', track.x + track.w, track.y - 16);
+
+      ctx.fillStyle = '#0d0b0a';
+      this._roundRect(ctx, track.x, track.y, track.w, track.h, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#47382d';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Target zone on independent slider
+      const tRatio = target / this.level.maxVoltage;
+      const tolRatio = this.level.cfg.TOLERANCE_VOLTS / this.level.maxVoltage;
+      const zoneX = track.x + Math.max(0, tRatio - tolRatio) * track.w;
+      const zoneW = Math.max(10, tolRatio * 2 * track.w);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.28)';
+      this._roundRect(ctx, zoneX, track.y + 2, zoneW, track.h - 4, 4);
+      ctx.fill();
+
+      // Slider Thumb
+      const thumb = this.getThumbCenter(which);
+      const isDrag = this.draggingTarget === which;
+      const isHover = this.hoveringSlider === which;
+      ctx.fillStyle = isDrag || isHover ? '#4a3a2d' : '#2e241d';
+      this._roundRect(ctx, thumb.x - 14, thumb.y - 20, 28, 40, 7);
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = isBalanced ? COLORS.green : isDrag || isHover ? COLORS.cyan : accent;
+      ctx.stroke();
+
+      ctx.fillStyle = isBalanced ? COLORS.greenLight : accent;
+      this._roundRect(ctx, thumb.x - 2, thumb.y - 12, 4, 24, 2);
+      ctx.fill();
+
+      // Fine adjustment buttons & key hint
+      this._drawSmallButton(ctx, minusBtn, '◀ -1V', minusHover, accent, P);
+      this._drawSmallButton(ctx, plusBtn, '+1V ▶', plusHover, accent, P);
+
+      ctx.fillStyle = P.textSecondary;
+      ctx.font = 'bold 12px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(keyHint, x + w / 2, minusBtn.y + 21);
+
+      ctx.restore();
+    }
+
+    _drawSynchronizationConsole(ctx, P, stage, sync) {
+      const x = 442;
+      const y = 114;
+      const w = 396;
+      const h = 428;
+      const isSync = sync.syncStatus === 'synchronized';
+      const isDrift = sync.syncStatus === 'drifting';
+      const borderCol = isSync ? COLORS.green : isDrift ? COLORS.amber : COLORS.red;
+      const statusTextCol = isSync ? COLORS.greenLight : isDrift ? COLORS.amberLight : COLORS.redLight;
+
+      ctx.save();
+      this._drawCardShell(ctx, x, y, w, h, borderCol, 14);
+
+      ctx.fillStyle = borderCol;
+      ctx.fillRect(x + 24, y + 2, w - 48, 3);
+
+      ctx.fillStyle = P.textLight;
+      ctx.font = 'bold 16px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('MOTOR SYNCHRONIZATION', x + w / 2, y + 32);
+
+      ctx.fillStyle = P.textMuted;
+      ctx.font = '11px Consolas, monospace';
+      ctx.fillText(
+        `STAGE ${this.level.stageIndex + 1}/${this.level.stages.length}: ${stage.label.toUpperCase()}`,
+        x + w / 2,
+        y + 50
+      );
+
+      // Circular Synchronization Meter Gauge
+      const gcx = x + w / 2;
+      const gcy = y + 150;
+      const gR = 72;
+      const visualRatio = Math.max(0, Math.min(1, this.level.visualSyncPct / 100));
+      const startA = Math.PI * 0.75;
+      const fullSpan = Math.PI * 1.5;
+
+      // Track Arc
+      ctx.beginPath();
+      ctx.arc(gcx, gcy, gR, startA, startA + fullSpan);
+      ctx.strokeStyle = '#261e19';
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Active Sync Arc
+      ctx.beginPath();
+      ctx.arc(gcx, gcy, gR, startA, startA + fullSpan * visualRatio);
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Rotating inner phase indicator ring
+      ctx.save();
+      ctx.translate(gcx, gcy);
+      ctx.rotate(this.level.syncRingAngle);
+      ctx.strokeStyle = isSync ? 'rgba(34, 197, 94, 0.5)' : 'rgba(245, 158, 11, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, gR - 18, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Center Percentage & Status Text
+      ctx.fillStyle = statusTextCol;
+      ctx.font = 'bold 30px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${sync.syncPct}%`, gcx, gcy + 6);
+
+      ctx.fillStyle = P.textMuted;
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.fillText('SYNC INDEX', gcx, gcy + 26);
+
+      // Dual-Phase Oscilloscope (Motor A cyan wave vs Motor B amber wave converging when synced)
+      const oscX = x + 28;
+      const oscY = y + 244;
+      const oscW = w - 56;
+      const oscH = 92;
+
+      ctx.fillStyle = '#0d0b0a';
+      this._roundRect(ctx, oscX, oscY, oscW, oscH, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#3b2f26';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = P.textMuted;
+      ctx.font = '10px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('DUAL PHASE MONITOR (A: CYAN / B: AMBER)', oscX + 10, oscY + 16);
+
+      const waveMidY = oscY + 54;
+      const phaseShift = ((this.level.voltageA - stage.targetA) - (this.level.voltageB - stage.targetB)) * 0.06;
+
+      // Motor A sine wave
+      ctx.beginPath();
+      for (let i = 0; i <= oscW - 20; i += 4) {
+        const t = (i / (oscW - 20)) * Math.PI * 4;
+        const wy = waveMidY + Math.sin(t - this.time * 5) * 20;
+        if (i === 0) ctx.moveTo(oscX + 10 + i, wy);
+        else ctx.lineTo(oscX + 10 + i, wy);
+      }
+      ctx.strokeStyle = isSync ? COLORS.green : COLORS.cyan;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      // Motor B sine wave (converges with A when balanced)
+      ctx.beginPath();
+      for (let i = 0; i <= oscW - 20; i += 4) {
+        const t = (i / (oscW - 20)) * Math.PI * 4;
+        const wy = waveMidY + Math.sin(t - this.time * 5 + phaseShift) * 20;
+        if (i === 0) ctx.moveTo(oscX + 10 + i, wy);
+        else ctx.lineTo(oscX + 10 + i, wy);
+      }
+      ctx.strokeStyle = isSync ? COLORS.greenLight : COLORS.amber;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // Synchronization Lock-In Progress Bar
+      const lockX = x + 28;
+      const lockY = y + 356;
+      const lockW = w - 56;
+      const lockH = 42;
+
+      ctx.fillStyle = isSync ? '#071c12' : '#1b1410';
+      this._roundRect(ctx, lockX, lockY, lockW, lockH, 8);
+      ctx.fill();
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      const holdPct = this.level.getHoldProgress();
+      if (holdPct > 0) {
+        ctx.fillStyle = COLORS.greenSoft;
+        this._roundRect(ctx, lockX + 2, lockY + 2, (lockW - 4) * holdPct, lockH - 4, 6);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = statusTextCol;
+      ctx.font = 'bold 12px Consolas, monospace';
+      ctx.textAlign = 'center';
+      const lockLabel = isSync
+        ? `MOTORS SYNCHRONIZED — LOCKING IN ${Math.round(holdPct * 100)}%`
+        : isDrift
+          ? `PHASE DRIFT (${sync.syncPct}%) — BALANCE BOTH MOTORS`
+          : `DESYNCHRONIZED — ALIGN A & B TARGETS`;
+      ctx.fillText(lockLabel, x + w / 2, lockY + 25);
+
+      ctx.restore();
+    }
+
+    _drawStageBanner(ctx) {
+      const alpha = Math.min(1, this.level.stageBannerTimer);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const bw = 420;
+      const bh = 40;
+      const bx = (DynamoGame.CONFIG.LOGICAL_WIDTH - bw) / 2;
+      const by = 82;
+
+      ctx.fillStyle = '#064e3b';
+      this._roundRect(ctx, bx, by, bw, bh, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ecfdf5';
+      ctx.font = 'bold 14px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(this.level.stageBannerText, bx + bw / 2, by + 25);
+      ctx.restore();
+    }
+
+    _drawTutorialBanner(ctx, P) {
+      const bx = 48;
+      const by = 576;
+      const bw = 1184;
+      const bh = 116;
+
+      ctx.save();
+      this._drawCardShell(ctx, bx, by, bw, bh, COLORS.amber, 10);
+
+      ctx.fillStyle = COLORS.amberLight;
+      ctx.font = 'bold 13px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('LEVEL 2 GUIDE // INDEPENDENT TWIN-MOTOR SYNCHRONIZATION', bx + 20, by + 26);
+
+      ctx.fillStyle = P.textLight;
+      ctx.font = '14px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(
+        '1. Motor A (A / D keys or Left Slider) and Motor B (← / → keys or Right Slider) are controlled independently — targets do NOT sum to 100 V.',
+        bx + 20,
+        by + 52
+      );
+      ctx.fillText(
+        '2. Match both separate motor targets within ±2 V simultaneously to align the Dual Phase Monitor and achieve 100% Synchronization.',
+        bx + 20,
+        by + 74
+      );
+
+      ctx.fillStyle = this.level.syncState.bothBalanced ? COLORS.greenLight : COLORS.amberLight;
+      ctx.font = 'bold 12px Consolas, monospace';
+      ctx.fillText(`LIVE HINT: ${this.level.getDirectionHint()}`, bx + 20, by + 100);
+      ctx.restore();
+    }
+
+    _drawSmallButton(ctx, rect, label, isHovered, accent, P) {
+      ctx.fillStyle = isHovered ? '#3d2f25' : '#1f1814';
+      this._roundRect(ctx, rect.x, rect.y, rect.w, rect.h, 6);
+      ctx.fill();
+      ctx.strokeStyle = isHovered ? accent : '#4a3a2f';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = P.textLight;
+      ctx.font = 'bold 12px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, rect.x + rect.w / 2, rect.y + rect.h / 2);
+      ctx.textBaseline = 'alphabetic';
+    }
+
+    _drawCardShell(ctx, x, y, w, h, borderColor, radius = 10) {
+      ctx.fillStyle = 'rgba(20, 16, 13, 0.94)';
+      this._roundRect(ctx, x, y, w, h, radius);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = borderColor;
+      ctx.stroke();
+    }
+
+    _roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+  }
+
+  DynamoGame.TwinMotorRenderer = TwinMotorRenderer;
+})(window);

@@ -46,7 +46,8 @@
       this.scenes = {
         menu: backdropScene,
         levelSelect: backdropScene,
-        game: new DynamoGame.StationScene(sceneContext),
+        game1: new DynamoGame.StationScene(sceneContext),
+        game2: new DynamoGame.TwinMotorScene(sceneContext),
       };
 
       this.activeScene = null;
@@ -58,6 +59,12 @@
 
       this.eventBus.on('state:screenChanged', ({ screen }) => {
         this.switchScene(screen);
+      });
+
+      this.eventBus.on('state:levelSelected', () => {
+        if (this.state.screen === 'game') {
+          this.switchScene('game');
+        }
       });
     }
 
@@ -90,10 +97,12 @@
 
     /**
      * Switch active canvas scene.
-     * @param {'menu'|'game'} sceneKey
+     * @param {'menu'|'levelSelect'|'game'} sceneKey
      */
     switchScene(sceneKey) {
-      const next = this.scenes[sceneKey];
+      const resolvedKey =
+        sceneKey === 'game' ? (this.state.activeLevelId === 2 ? 'game2' : 'game1') : sceneKey;
+      const next = this.scenes[resolvedKey];
       if (!next || next === this.activeScene) return;
 
       if (this.activeScene) {

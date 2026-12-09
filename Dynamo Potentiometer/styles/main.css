@@ -1134,6 +1134,24 @@ body {
   font-size: 0.86rem;
 }
 
+.level2-intro-card {
+  border-top-color: var(--accent-amber);
+  background: linear-gradient(180deg, rgba(28, 22, 18, 0.98) 0%, rgba(18, 15, 13, 0.98) 100%);
+}
+
+.modal-eyebrow--amber {
+  color: var(--accent-amber);
+}
+
+.instruction-block--amber h3 {
+  color: var(--accent-amber);
+}
+
+.instruction-block--amber code {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
 /* Responsive Breakpoints
    -------------------------------------------------------------------------- */
 @media (max-width: 1060px) {
