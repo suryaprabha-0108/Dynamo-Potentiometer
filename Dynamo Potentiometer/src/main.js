@@ -1,0 +1,42 @@
+/**
+ * Application entry point for Dynamo Potentiometer (Phase 1/30).
+ */
+(function (global) {
+  'use strict';
+
+  const DynamoGame = (global.DynamoGame = global.DynamoGame || {});
+
+  function bootstrap() {
+    const canvas = document.getElementById('game-canvas');
+    if (!canvas) {
+      console.error('Failed to locate #game-canvas element.');
+      return;
+    }
+
+    const eventBus = new DynamoGame.EventBus();
+    const state = new DynamoGame.GameState(eventBus);
+    const engine = new DynamoGame.GameEngine(canvas, state, eventBus);
+    const menuController = new DynamoGame.MenuController(state, eventBus);
+
+    // Recalculate viewport framing when switching between Menu and Game HUD
+    eventBus.on('state:screenChanged', () => {
+      engine.resize();
+    });
+
+    engine.start();
+
+    // Expose lightweight debug handle for development & testing
+    DynamoGame.app = {
+      eventBus,
+      state,
+      engine,
+      menuController,
+    };
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootstrap);
+  } else {
+    bootstrap();
+  }
+})(window);

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Dynamo Potentiometer — Hydroelectric Control Simulation</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Persistent 2D Game Canvas (also renders subtle ambient backdrop in menu) -->
+    <canvas id="game-canvas" aria-label="Dynamo Potentiometer Hydroelectric Station Canvas"></canvas>
+
+    <!-- Main Menu Overlay -->
+    <main id="main-menu" class="screen-overlay screen-overlay--active" aria-label="Main Menu">
+      <div class="menu-backdrop-grid" aria-hidden="true"></div>
+
+      <section class="menu-panel" role="region" aria-labelledby="game-title">
+        <header class="menu-header">
+          <div class="station-badge">
+            <span class="status-led status-led--amber" aria-hidden="true"></span>
+            <span>HYDROELECTRIC STATION NO. 04 // CONTROL INTERFACE</span>
+          </div>
+          <h1 id="game-title" class="game-title">
+            <span class="title-accent">DYNAMO</span>
+            <span class="title-main">POTENTIOMETER</span>
+          </h1>
+          <p class="game-subtitle">
+            Regulate turbine excitation, balance grid resistance, and stabilize hydroelectric power output.
+          </p>
+        </header>
+
+        <div class="menu-actions">
+          <button id="btn-start-game" class="btn btn--primary" type="button">
+            <span class="btn-icon" aria-hidden="true">▶</span>
+            <span>Start Game</span>
+          </button>
+          <button id="btn-instructions" class="btn btn--secondary" type="button">
+            <span class="btn-icon" aria-hidden="true">?</span>
+            <span>Instructions</span>
+          </button>
+        </div>
+
+        <!-- Level Selection Section (5 planned levels; locked for Phase 1 foundation) -->
+        <section class="level-select-section" aria-labelledby="level-select-heading">
+          <div class="section-header">
+            <h2 id="level-select-heading" class="section-title">Turbine Sector Selection</h2>
+            <span class="phase-tag">Phase 1/30 Foundation</span>
+          </div>
+          <div id="level-grid" class="level-grid" role="list">
+            <!-- Populated dynamically from LEVELS_CONFIG -->
+          </div>
+        </section>
+
+        <footer class="menu-footer">
+          <span>SYSTEM BUILD v0.1.0</span>
+          <span>5 SECTORS PLANNED // FOUNDATION READY</span>
+        </footer>
+      </section>
+    </main>
+
+    <!-- In-Game Minimal Top HUD -->
+    <header id="game-hud" class="game-hud hidden" aria-label="Station HUD">
+      <div class="hud-left">
+        <button id="btn-back-menu" class="btn btn--hud" type="button" title="Return to Main Menu">
+          ← Menu
+        </button>
+        <div class="hud-sector">
+          <span class="hud-label">ACTIVE SECTOR</span>
+          <span id="hud-sector-name" class="hud-value">Sector 01: Intake Hall</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <span class="status-led status-led--green" aria-hidden="true"></span>
+        <span class="hud-status-text">STATION ONLINE — PHASE 1 PREVIEW</span>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-hud-instructions" class="btn btn--hud" type="button">
+          Instructions
+        </button>
+      </div>
+    </header>
+
+    <!-- Instructions Modal -->
+    <div id="instructions-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-card">
+        <header class="modal-header">
+          <div>
+            <span class="modal-eyebrow">OPERATOR BRIEFING</span>
+            <h2 id="modal-title" class="modal-title">Station Operating Instructions</h2>
+          </div>
+          <button id="btn-close-instructions" class="btn-icon-close" type="button" aria-label="Close instructions">
+            ✕
+          </button>
+        </header>
+
+        <div class="modal-body">
+          <div class="instruction-block">
+            <h3>1. Objective</h3>
+            <p>
+              As Chief Station Engineer, you manage the electrical output of a hydroelectric dynamo by adjusting
+              the main <strong>Potentiometer Control Panel</strong> to match incoming water flow and grid demand.
+            </p>
+          </div>
+
+          <div class="instruction-block">
+            <h3>2. Potentiometer Control (Phase 1 Preview)</h3>
+            <p>
+              Inside the turbine station scene, click and drag the rotary <strong>Potentiometer Dial</strong>
+              (or use the mouse wheel / arrow keys) to vary resistance between <code>0 Ω</code> and <code>100 Ω</code>.
+            </p>
+          </div>
+
+          <div class="instruction-block">
+            <h3>3. Development Roadmap</h3>
+            <p>
+              This is <strong>Phase 1 of 30</strong>: the core 2D canvas engine, industrial hydroelectric station backdrop,
+              and foundational potentiometer control panel. Full turbine physics, power grid targets, and 5 playable
+              sectors will unlock across upcoming phases.
+            </p>
+          </div>
+        </div>
+
+        <footer class="modal-footer">
+          <button id="btn-confirm-instructions" class="btn btn--primary" type="button">
+            Understood
+          </button>
+        </footer>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ordered Classic Scripts for compatibility with both HTTP servers and local file:// -->
+  <script defer src="src/config/gameConfig.js"></script>
+  <script defer src="src/core/EventBus.js"></script>
+  <script defer src="src/core/GameState.js"></script>
+  <script defer src="src/core/InputManager.js"></script>
+  <script defer src="src/scenes/BaseScene.js"></script>
+  <script defer src="src/renderers/HydroStationRenderer.js"></script>
+  <script defer src="src/ui/PotentiometerPanel.js"></script>
+  <script defer src="src/scenes/MenuBackdropScene.js"></script>
+  <script defer src="src/scenes/StationScene.js"></script>
+  <script defer src="src/ui/MenuController.js"></script>
+  <script defer src="src/core/GameEngine.js"></script>
+  <script defer src="src/main.js"></script>
+</body>
+</html>
