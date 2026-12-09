@@ -10,10 +10,12 @@
     /**
      * @param {DynamoGame.GameState} state
      * @param {DynamoGame.EventBus} eventBus
+     * @param {DynamoGame.AudioManager} [audio]
      */
-    constructor(state, eventBus) {
+    constructor(state, eventBus, audio) {
       this.state = state;
       this.eventBus = eventBus;
+      this.audio = audio || new DynamoGame.AudioManager();
 
       this.els = {
         mainMenu: document.getElementById('main-menu'),
@@ -35,6 +37,9 @@
         hudTimer: document.getElementById('hud-timer'),
         hudStabilityBar: document.getElementById('hud-stability-bar'),
         hudStabilityPct: document.getElementById('hud-stability-pct'),
+        hudSurgePill: document.getElementById('hud-surge-pill'),
+        hudSurgeText: document.getElementById('hud-surge-text'),
+        btnHudAudio: document.getElementById('btn-hud-audio'),
       };
 
       this._bindEvents();
@@ -53,6 +58,13 @@
 
       this.els.btnBackMenu?.addEventListener('click', () => {
         this.state.setScreen('menu');
+      });
+
+      this.els.btnHudAudio?.addEventListener('click', () => {
+        const muted = this.audio.toggleMute();
+        if (this.els.btnHudAudio) {
+          this.els.btnHudAudio.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
+        }
       });
 
       const openInstructions = () => this.state.setInstructionsOpen(true);
@@ -131,6 +143,21 @@
         const rem = secs % 60;
         this.els.hudTimer.textContent = `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
         this.els.hudTimer.classList.toggle('hud-timer--warning', Boolean(telemetry.lowTimeWarning));
+      }
+
+      if (this.els.hudSurgePill && this.els.hudSurgeText) {
+        const surge = telemetry.surge;
+        const showSurge = surge && (surge.phase === 'warning' || surge.phase === 'active');
+        this.els.hudSurgePill.classList.toggle('hidden', !showSurge);
+
+        if (showSurge) {
+          const isWarn = surge.phase === 'warning';
+          this.els.hudSurgePill.classList.toggle('hud-surge--warning', isWarn);
+          this.els.hudSurgePill.classList.toggle('hud-surge--active', !isWarn);
+          this.els.hudSurgeText.textContent = isWarn
+            ? `SURGE IN ${surge.warningTimeLeft.toFixed(1)}s`
+            : `SURGE ACTIVE ${surge.activeTimeLeft.toFixed(1)}s`;
+        }
       }
     }
 

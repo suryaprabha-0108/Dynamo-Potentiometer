@@ -15,9 +15,10 @@
 
     const eventBus = new DynamoGame.EventBus();
     const storage = new DynamoGame.StorageManager();
+    const audio = new DynamoGame.AudioManager();
     const state = new DynamoGame.GameState(eventBus);
-    const engine = new DynamoGame.GameEngine(canvas, state, eventBus, storage);
-    const menuController = new DynamoGame.MenuController(state, eventBus);
+    const engine = new DynamoGame.GameEngine(canvas, state, eventBus, storage, audio);
+    const menuController = new DynamoGame.MenuController(state, eventBus, audio);
     const levelSelectController = new DynamoGame.LevelSelectController(state, eventBus, storage);
     const levelResultController = new DynamoGame.LevelResultController(state, eventBus);
 
@@ -32,6 +33,7 @@
     DynamoGame.app = {
       eventBus,
       storage,
+      audio,
       state,
       engine,
       menuController,

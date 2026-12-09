@@ -137,9 +137,15 @@
           CH <strong id="hud-challenge-progress">1/5</strong>
         </span>
         <span id="hud-timer" class="hud-pill hud-timer" title="Time Remaining">01:30</span>
+        <span id="hud-surge-pill" class="hud-pill hud-surge hidden" title="Power Surge Alert">
+          &#9889; <span id="hud-surge-text">SURGE 3.0s</span>
+        </span>
       </div>
 
       <div class="hud-right">
+        <button id="btn-hud-audio" class="btn btn--hud" type="button" title="Toggle Sound Effects">
+          SFX: ON
+        </button>
         <button id="btn-hud-levels" class="btn btn--hud" type="button">
           Levels
         </button>
@@ -254,8 +260,10 @@
   <script defer src="src/scenes/BaseScene.js"></script>
   <script defer src="src/renderers/HydroStationRenderer.js"></script>
   <script defer src="src/systems/StorageManager.js"></script>
+  <script defer src="src/systems/AudioManager.js"></script>
   <script defer src="src/systems/VoltageCalibrationSystem.js"></script>
   <script defer src="src/systems/PowerStabilitySystem.js"></script>
+  <script defer src="src/systems/PowerSurgeSystem.js"></script>
   <script defer src="src/levels/TrainingStationLevel.js"></script>
   <script defer src="src/renderers/TrainingStationRenderer.js"></script>
   <script defer src="src/ui/PotentiometerPanel.js"></script>

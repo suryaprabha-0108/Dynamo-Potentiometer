@@ -197,6 +197,9 @@
       // Central Flywheel Potentiometer Console
       this._drawCentralFlywheelConsole(ctx, P, stage, cal, stab);
 
+      // Power Surge Warning Countdown / Active Surge Alert Banner
+      this._drawSurgeAlertBanner(ctx, P);
+
       // Stage Calibrated Banner
       if (this.level.stageBannerTimer > 0) {
         this._drawStageBanner(ctx);
@@ -710,6 +713,12 @@
       const fcx = x + w / 2;
       const fcy = y + 146;
       const fR = 72;
+      const surge = this.level.surgeSystem;
+
+      // Surge Energy Pulse Shockwaves & Electrical Sparks around Flywheel
+      if (surge.phase === 'warning' || surge.phase === 'active') {
+        this._drawSurgeEnergyEffects(ctx, fcx, fcy, fR, surge.phase);
+      }
 
       ctx.beginPath();
       ctx.arc(fcx, fcy, fR + 12, 0, Math.PI * 2);
@@ -792,8 +801,9 @@
         ctx.stroke();
       }
 
-      // Target Zone Highlight on Slider Track
-      const targetRatio = 1 - stage.targetA / this.level.totalVoltage;
+      // Target Zone Highlight on Slider Track (shifts dynamically to reflect surge counter-position)
+      const effectiveTargetA = stage.targetA - this.level.surgeSystem.currentOffsetVolts;
+      const targetRatio = Math.max(0, Math.min(1, 1 - effectiveTargetA / this.level.totalVoltage));
       const tolRatio = this.level.cfg.TOLERANCE_VOLTS / this.level.totalVoltage;
       const zoneX = tr.x + Math.max(0, targetRatio - tolRatio) * tr.w;
       const zoneW = Math.max(10, Math.min(tr.w, tolRatio * 2 * tr.w));
@@ -859,13 +869,105 @@
       ctx.fillStyle = stateTextColor;
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.textAlign = 'center';
-      const statusLabel = balanced
-        ? `STABLE POWER — LOCKING IN ${Math.round(holdPct * 100)}%`
-        : stab.hasOverload || stab.hasUndervoltage
-          ? `CRITICAL: ${stab.generatorStatus}`
-          : `INSTABILITY WARNING (±${cal.maxError}V OFF TARGET)`;
+      const surgePhase = this.level.surgeSystem.phase;
+      let statusLabel;
+      if (surgePhase === 'active') {
+        const recPct = Math.round(
+          (this.level.surgeSystem.recoveryHoldElapsed / this.level.surgeSystem.recoveryHoldSec) * 100
+        );
+        statusLabel = balanced
+          ? `COUNTERING SURGE — STABILIZING ${recPct}%`
+          : `SURGE ACTIVE (${this.level.surgeSystem.activeTimer.toFixed(1)}s) — ADJUST SLIDER!`;
+      } else {
+        statusLabel = balanced
+          ? `STABLE POWER — LOCKING IN ${Math.round(holdPct * 100)}%`
+          : stab.hasOverload || stab.hasUndervoltage
+            ? `CRITICAL: ${stab.generatorStatus}`
+            : `INSTABILITY WARNING (±${cal.maxError}V OFF TARGET)`;
+      }
       ctx.fillText(statusLabel, x + w / 2, lockY + 21);
 
+      ctx.restore();
+    }
+
+    _drawSurgeEnergyEffects(ctx, fcx, fcy, fR, phase) {
+      ctx.save();
+      const isActive = phase === 'active';
+      const pulseSpeed = isActive ? 2.8 : 1.5;
+
+      // Expanding concentric energy pulse rings
+      for (let ring = 0; ring < 2; ring++) {
+        const t = (this.time * pulseSpeed + ring * 0.5) % 1;
+        const r = fR + 6 + t * (isActive ? 46 : 30);
+        ctx.beginPath();
+        ctx.arc(fcx, fcy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = isActive
+          ? `rgba(250, 204, 21, ${(1 - t) * 0.65})`
+          : `rgba(245, 158, 11, ${(1 - t) * 0.45})`;
+        ctx.lineWidth = isActive ? 3 : 2;
+        ctx.stroke();
+      }
+
+      // Jagged electrical spark arcs jumping around the flywheel during active surge
+      if (isActive) {
+        const boltCount = 5;
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2;
+        for (let b = 0; b < boltCount; b++) {
+          const baseAngle = this.time * 4.5 + (b * Math.PI * 2) / boltCount;
+          const r1 = fR - 4;
+          const rMid = fR + 14 + Math.sin(this.time * 35 + b * 3) * 7;
+          const r2 = fR + 28;
+          ctx.beginPath();
+          ctx.moveTo(fcx + Math.cos(baseAngle) * r1, fcy + Math.sin(baseAngle) * r1);
+          ctx.lineTo(
+            fcx + Math.cos(baseAngle + 0.16) * rMid,
+            fcy + Math.sin(baseAngle + 0.16) * rMid
+          );
+          ctx.lineTo(
+            fcx + Math.cos(baseAngle - 0.08) * r2,
+            fcy + Math.sin(baseAngle - 0.08) * r2
+          );
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    _drawSurgeAlertBanner(ctx, P) {
+      const surge = this.level.surgeSystem;
+      if (surge.phase !== 'warning' && surge.phase !== 'active') return;
+
+      const isWarning = surge.phase === 'warning';
+      const pulse = 0.55 + 0.45 * Math.sin(this.time * (isWarning ? 10 : 14));
+      const bw = 446;
+      const bh = 34;
+      const bx = (DynamoGame.CONFIG.LOGICAL_WIDTH - bw) / 2;
+      const by = 134;
+
+      ctx.save();
+      ctx.fillStyle = isWarning ? 'rgba(69, 26, 3, 0.94)' : 'rgba(69, 10, 10, 0.94)';
+      this._roundRect(ctx, bx, by, bw, bh, 7);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = isWarning ? P.copperGlow : COLORS.red;
+      ctx.stroke();
+
+      // Blinking surge beacon dot
+      ctx.beginPath();
+      ctx.arc(bx + 18, by + bh / 2, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = isWarning ? '#fbbf24' : '#f87171';
+      ctx.globalAlpha = pulse;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = isWarning ? '#fef3c7' : '#fee2e2';
+      ctx.font = 'bold 12px Consolas, monospace';
+      ctx.textAlign = 'center';
+      const msg = isWarning
+        ? `⚡ SURGE WARNING: ${surge.directionLabel} IN ${surge.warningTimer.toFixed(1)}s`
+        : `⚡ POWER SURGE ACTIVE! RECOVER WITHIN ${surge.activeTimer.toFixed(1)}s`;
+      ctx.fillText(msg, bx + bw / 2 + 6, by + 21);
       ctx.restore();
     }
 
@@ -899,24 +1001,31 @@
 
     _drawStageBanner(ctx) {
       const alpha = Math.min(1, this.level.stageBannerTimer);
+      const tone = this.level.stageBannerTone || 'success';
+      const palette = {
+        success: { bg: '#064e3b', border: '#4ade80', text: '#ecfdf5' },
+        warning: { bg: '#78350f', border: '#fbbf24', text: '#fef3c7' },
+        danger: { bg: '#7f1d1d', border: '#f87171', text: '#fee2e2' },
+      }[tone] || { bg: '#064e3b', border: '#4ade80', text: '#ecfdf5' };
+
       ctx.save();
       ctx.globalAlpha = alpha;
-      const bw = 430;
-      const bh = 42;
+      const bw = 446;
+      const bh = 40;
       const bx = (DynamoGame.CONFIG.LOGICAL_WIDTH - bw) / 2;
-      const by = 132;
+      const by = 172;
 
-      ctx.fillStyle = '#064e3b';
+      ctx.fillStyle = palette.bg;
       this._roundRect(ctx, bx, by, bw, bh, 8);
       ctx.fill();
-      ctx.strokeStyle = '#4ade80';
+      ctx.strokeStyle = palette.border;
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      ctx.fillStyle = '#ecfdf5';
+      ctx.fillStyle = palette.text;
       ctx.font = 'bold 14px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(this.level.stageBannerText, bx + bw / 2, by + 26);
+      ctx.fillText(this.level.stageBannerText, bx + bw / 2, by + 25);
       ctx.restore();
     }
 

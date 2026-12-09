@@ -12,7 +12,11 @@
     constructor(context) {
       super(context);
       this.stationRenderer = new DynamoGame.HydroStationRenderer();
-      this.trainingLevel = new DynamoGame.TrainingStationLevel(this.eventBus, context.storage);
+      this.trainingLevel = new DynamoGame.TrainingStationLevel(
+        this.eventBus,
+        context.storage,
+        context.audio
+      );
       this.trainingRenderer = new DynamoGame.TrainingStationRenderer(this.trainingLevel);
 
       this._unsubscribers = [];

@@ -15,12 +15,13 @@
      * @param {DynamoGame.EventBus} eventBus
      * @param {DynamoGame.StorageManager} [storage]
      */
-    constructor(canvas, state, eventBus, storage) {
+    constructor(canvas, state, eventBus, storage, audio) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d');
       this.state = state;
       this.eventBus = eventBus;
       this.storage = storage || new DynamoGame.StorageManager();
+      this.audio = audio || new DynamoGame.AudioManager();
 
       this.viewport = {
         cssWidth: 1280,
@@ -38,6 +39,7 @@
         eventBus: this.eventBus,
         input: this.input,
         storage: this.storage,
+        audio: this.audio,
       };
 
       const backdropScene = new DynamoGame.MenuBackdropScene(sceneContext);

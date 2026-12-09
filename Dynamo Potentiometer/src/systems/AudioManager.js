@@ -1,0 +1,140 @@
+/**
+ * Zero-dependency Web Audio API synthesizer for industrial warning beeps,
+ * electrical power surge effects, and recovery/calibration chimes.
+ */
+(function (global) {
+  'use strict';
+
+  const DynamoGame = (global.DynamoGame = global.DynamoGame || {});
+
+  class AudioManager {
+    constructor() {
+      this._ctx = null;
+      this.muted = false;
+    }
+
+    _ensureContext() {
+      if (this.muted) return null;
+      if (!this._ctx) {
+        const AudioCtx = global.AudioContext || global.webkitAudioContext;
+        if (!AudioCtx) return null;
+        try {
+          this._ctx = new AudioCtx();
+        } catch (_) {
+          return null;
+        }
+      }
+      if (this._ctx.state === 'suspended') {
+        this._ctx.resume().catch(() => {});
+      }
+      return this._ctx;
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      return this.muted;
+    }
+
+    /** Short industrial warning beep during surge countdown. */
+    playSurgeWarningBeep(urgent = false) {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(urgent ? 980 : 740, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      } catch (_) {
+        // Ignore audio playback issues when blocked by autoplay policy
+      }
+    }
+
+    /** Electrical crackle & low-frequency surge pulse when a power surge hits. */
+    playPowerSurgeHit() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.36);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.4);
+      } catch (_) {
+        // Ignore audio errors
+      }
+    }
+
+    /** Harmonic chime when the player recovers from a surge or clears a stage. */
+    playRecoveryChime() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        const freqs = [523.25, 659.25, 783.99];
+        freqs.forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const start = now + idx * 0.055;
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.exponentialRampToValueAtTime(0.07, start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.24);
+        });
+      } catch (_) {
+        // Ignore audio errors
+      }
+    }
+
+    /** Low warning tone when a surge recovery window is missed. */
+    playSurgeFailTone() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.linearRampToValueAtTime(125, now + 0.28);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.07, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.32);
+      } catch (_) {
+        // Ignore audio errors
+      }
+    }
+  }
+
+  DynamoGame.AudioManager = AudioManager;
+})(window);
