@@ -102,22 +102,41 @@
     _updateTwinMotorHud(telemetry) {
       if (!telemetry || this.state.activeLevelId !== 2) return;
       const sync = telemetry.sync;
-      const isSync = sync?.syncStatus === 'synchronized';
-      const isDrift = sync?.syncStatus === 'drifting';
+      const thermal = telemetry.thermal || {};
+      const isSync = sync?.syncStatus === 'synchronized' && !thermal.anyCritical;
+      const isDrift = sync?.syncStatus === 'drifting' && !thermal.anyCritical;
       const syncPct = sync?.syncPct ?? 0;
 
       if (this.els.hudStatusLed) {
-        this.els.hudStatusLed.classList.toggle('status-led--green', isSync);
-        this.els.hudStatusLed.classList.toggle('status-led--amber', isDrift);
-        this.els.hudStatusLed.classList.toggle('status-led--red', !isSync && !isDrift);
+        this.els.hudStatusLed.classList.toggle('status-led--green', isSync && !thermal.anyWarning);
+        this.els.hudStatusLed.classList.toggle(
+          'status-led--amber',
+          isDrift || Boolean(thermal.anyWarning && !thermal.anyCritical)
+        );
+        this.els.hudStatusLed.classList.toggle(
+          'status-led--red',
+          Boolean(thermal.anyCritical) || (!isSync && !isDrift)
+        );
       }
 
       if (this.els.hudStatusText) {
-        this.els.hudStatusText.classList.toggle('hud-status-text--balanced', isSync);
-        this.els.hudStatusText.classList.toggle('hud-status-text--warning', !isSync);
-        const label = isSync ? 'SYNCHRONIZED' : isDrift ? 'PHASE DRIFT' : 'DESYNCHRONIZED';
+        this.els.hudStatusText.classList.toggle('hud-status-text--balanced', isSync && !thermal.anyWarning);
+        this.els.hudStatusText.classList.toggle(
+          'hud-status-text--warning',
+          !isSync || Boolean(thermal.anyWarning || thermal.anyCritical)
+        );
+        const label = thermal.anyCritical
+          ? 'OVERLOAD!'
+          : thermal.anyWarning
+            ? 'OVERHEAT'
+            : isSync
+              ? 'SYNCHRONIZED'
+              : isDrift
+                ? 'PHASE DRIFT'
+                : 'DESYNCHRONIZED';
+        const tempInfo = thermal.A && thermal.B ? ` | ${thermal.A.tempRounded}°/${thermal.B.tempRounded}°C` : '';
         this.els.hudStatusText.textContent =
-          `A: ${telemetry.voltageA}V | B: ${telemetry.voltageB}V — ${label}`;
+          `A: ${telemetry.voltageA}V | B: ${telemetry.voltageB}V${tempInfo} — ${label}`;
       }
 
       if (this.els.hudStabilityBar) {

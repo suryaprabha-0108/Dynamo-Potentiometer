@@ -34,16 +34,18 @@
       this.trackA = { x: 80, y: 462, w: 304, h: 16 };
       this.minusABtn = { x: 80, y: 504, w: 66, h: 34 };
       this.plusABtn = { x: 318, y: 504, w: 66, h: 34 };
+      this.coolABtn = { x: 278, y: 374, w: 114, h: 36 };
 
       this.trackB = { x: 896, y: 462, w: 304, h: 16 };
       this.minusBBtn = { x: 896, y: 504, w: 66, h: 34 };
       this.plusBBtn = { x: 1134, y: 504, w: 66, h: 34 };
+      this.coolBBtn = { x: 1094, y: 374, w: 114, h: 36 };
 
       this.tutorialBtn = { x: 1052, y: 16, w: 196, h: 58 };
 
       this.draggingTarget = null; // 'A' | 'B' | null
       this.hoveringSlider = null; // 'A' | 'B' | null
-      this.hoveredButton = null; // 'minusA' | 'plusA' | 'minusB' | 'plusB' | 'tutorial' | null
+      this.hoveredButton = null; // 'minusA' | 'plusA' | 'coolA' | 'minusB' | 'plusB' | 'coolB' | 'tutorial' | null
     }
 
     update(dt) {
@@ -84,6 +86,14 @@
         this.level.nudgeVoltageB(this.level.cfg.SLIDER_STEP_VOLTS);
         return true;
       }
+      if (this._pointInRect(pt, this.coolABtn)) {
+        this.level.coolMotorA();
+        return true;
+      }
+      if (this._pointInRect(pt, this.coolBBtn)) {
+        this.level.coolMotorB();
+        return true;
+      }
 
       if (this._inSliderHitArea(pt, this.trackA)) {
         this.draggingTarget = 'A';
@@ -114,6 +124,10 @@
         this.hoveredButton = 'minusB';
       } else if (this.level.status === 'playing' && this._pointInRect(pt, this.plusBBtn)) {
         this.hoveredButton = 'plusB';
+      } else if (this.level.status === 'playing' && this._pointInRect(pt, this.coolABtn)) {
+        this.hoveredButton = 'coolA';
+      } else if (this.level.status === 'playing' && this._pointInRect(pt, this.coolBBtn)) {
+        this.hoveredButton = 'coolB';
       } else {
         this.hoveredButton = null;
       }
@@ -172,6 +186,7 @@
       const P = DynamoGame.CONFIG.PALETTE;
       const stage = this.level.getCurrentStage();
       const sync = this.level.syncState;
+      const thermal = this.level.thermalState || this.level.thermalSystem.getSnapshot();
 
       // Subtle atmospheric dim for crisp instrumentation contrast
       ctx.save();
@@ -196,18 +211,22 @@
         target: stage.targetA,
         error: sync.errorA,
         isBalanced: sync.motorABalanced,
+        motorThermal: thermal.A,
+        coolKey: 'Q',
         rotorAngle: this.level.rotorAAngle,
         track: this.trackA,
         minusBtn: this.minusABtn,
         plusBtn: this.plusABtn,
+        coolBtn: this.coolABtn,
         minusHover: this.hoveredButton === 'minusA',
         plusHover: this.hoveredButton === 'plusA',
+        coolHover: this.hoveredButton === 'coolA',
         accent: COLORS.cyan,
         P,
       });
 
       // Center: Twin-Motor Synchronization Console
-      this._drawSynchronizationConsole(ctx, P, stage, sync);
+      this._drawSynchronizationConsole(ctx, P, stage, sync, thermal);
 
       // Right: Independent Motor B Console
       this._drawMotorConsole(ctx, {
@@ -223,12 +242,16 @@
         target: stage.targetB,
         error: sync.errorB,
         isBalanced: sync.motorBBalanced,
+        motorThermal: thermal.B,
+        coolKey: 'E',
         rotorAngle: this.level.rotorBAngle,
         track: this.trackB,
         minusBtn: this.minusBBtn,
         plusBtn: this.plusBBtn,
+        coolBtn: this.coolBBtn,
         minusHover: this.hoveredButton === 'minusB',
         plusHover: this.hoveredButton === 'plusB',
+        coolHover: this.hoveredButton === 'coolB',
         accent: COLORS.amber,
         P,
       });
@@ -313,26 +336,38 @@
         }
       }
 
-      // 3. Real-Time Synchronization Status Card
-      this._drawCardShell(ctx, 816, 16, 220, 58, syncColor);
+      // 3. Real-Time Synchronization & Thermal Status Card
+      const thermal = this.level.thermalState || this.level.thermalSystem.getSnapshot();
+      const statusBorderCol = thermal.anyCritical
+        ? COLORS.red
+        : thermal.anyWarning
+          ? COLORS.amber
+          : syncColor;
+      this._drawCardShell(ctx, 816, 16, 220, 58, statusBorderCol);
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('SYNC STATUS', 832, 35);
+      ctx.fillText(thermal.anyWarning ? 'THERMAL / SYNC' : 'SYNC STATUS', 832, 35);
 
-      ctx.fillStyle =
-        sync.syncStatus === 'synchronized'
-          ? COLORS.greenLight
-          : sync.syncStatus === 'drifting'
-            ? COLORS.amberLight
-            : COLORS.redLight;
-      ctx.font = 'bold 18px Consolas, monospace';
-      const label =
-        sync.syncStatus === 'synchronized'
-          ? 'SYNCHRONIZED'
-          : sync.syncStatus === 'drifting'
-            ? 'PHASE DRIFT'
-            : 'DESYNCHRONIZED';
+      ctx.fillStyle = thermal.anyCritical
+        ? COLORS.redLight
+        : thermal.anyWarning
+          ? COLORS.amberLight
+          : sync.syncStatus === 'synchronized'
+            ? COLORS.greenLight
+            : sync.syncStatus === 'drifting'
+              ? COLORS.amberLight
+              : COLORS.redLight;
+      ctx.font = 'bold 17px Consolas, monospace';
+      const label = thermal.anyCritical
+        ? 'MOTOR OVERLOAD!'
+        : thermal.anyWarning
+          ? 'OVERHEAT WARN'
+          : sync.syncStatus === 'synchronized'
+            ? 'SYNCHRONIZED'
+            : sync.syncStatus === 'drifting'
+              ? 'PHASE DRIFT'
+              : 'DESYNCHRONIZED';
       ctx.fillText(label, 832, 60);
 
       // 4. Tutorial Toggle Button
@@ -394,28 +429,35 @@
         target,
         error,
         isBalanced,
+        motorThermal,
+        coolKey,
         rotorAngle,
         track,
         minusBtn,
         plusBtn,
+        coolBtn,
         minusHover,
         plusHover,
+        coolHover,
         accent,
         P,
       } = cfg;
 
-      const borderCol = isBalanced ? COLORS.green : COLORS.red;
-      const stateTextCol = isBalanced ? COLORS.greenLight : COLORS.redLight;
-      const pulse = 0.6 + 0.4 * Math.sin(this.time * 5);
+      const isCrit = Boolean(motorThermal?.isCritical);
+      const isWarn = Boolean(motorThermal?.isOverheating && !isCrit);
+      const isCooling = Boolean(motorThermal?.coolingActive);
+      const borderCol = isCrit ? COLORS.red : isWarn ? COLORS.amber : isBalanced ? COLORS.green : COLORS.red;
+      const stateTextCol = isCrit ? COLORS.redLight : isBalanced ? COLORS.greenLight : COLORS.redLight;
+      const pulse = 0.6 + 0.4 * Math.sin(this.time * (isCrit ? 11 : 5));
 
       ctx.save();
       this._drawCardShell(ctx, x, y, w, h, borderCol, 14);
 
       // Top accent strip
-      ctx.fillStyle = isBalanced ? COLORS.green : accent;
+      ctx.fillStyle = isCrit ? COLORS.red : isWarn ? COLORS.amber : isBalanced ? COLORS.green : accent;
       ctx.fillRect(x + 22, y + 2, w - 44, 3);
 
-      // Title & Balanced/Unbalanced Indicator Pill
+      // Title & Balanced/Thermal Indicator Pill
       ctx.fillStyle = P.textLight;
       ctx.font = 'bold 16px "Segoe UI", Arial, sans-serif';
       ctx.textAlign = 'left';
@@ -427,36 +469,76 @@
 
       const pillW = 114;
       const pillX = x + w - pillW - 18;
-      ctx.fillStyle = isBalanced ? COLORS.greenSoft : COLORS.redSoft;
+      ctx.fillStyle = isCrit
+        ? `rgba(239, 68, 68, ${0.22 + 0.14 * pulse})`
+        : isWarn
+          ? COLORS.amberSoft
+          : isBalanced
+            ? COLORS.greenSoft
+            : COLORS.redSoft;
       this._roundRect(ctx, pillX, y + 18, pillW, 24, 5);
       ctx.fill();
-      ctx.strokeStyle = borderCol;
+      ctx.strokeStyle = isCrit ? COLORS.red : isWarn ? COLORS.amber : borderCol;
       ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      ctx.fillStyle = stateTextCol;
+      ctx.fillStyle = isCrit ? COLORS.redLight : isWarn ? COLORS.amberLight : stateTextCol;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(isBalanced ? 'BALANCED' : `UNBALANCED ±${error}V`, pillX + pillW / 2, y + 34);
+      const pillLabel = isCrit
+        ? 'OVERLOAD!'
+        : isWarn
+          ? 'OVERHEAT'
+          : isBalanced
+            ? 'BALANCED'
+            : `UNBALANCED ±${error}V`;
+      ctx.fillText(pillLabel, pillX + pillW / 2, y + 34);
 
       // Rotating Pelton Electric Motor Assembly
       const rcx = x + w / 2;
-      const rcy = y + 132;
-      const radius = 56;
+      const rcy = y + 114;
+      const radius = 46;
 
       ctx.beginPath();
-      ctx.arc(rcx, rcy, radius + 16, 0, Math.PI * 2);
-      ctx.fillStyle = isBalanced
-        ? `rgba(34, 197, 94, ${0.12 * pulse})`
-        : `rgba(239, 68, 68, ${0.1 * pulse})`;
+      ctx.arc(rcx, rcy, radius + 15, 0, Math.PI * 2);
+      ctx.fillStyle = isCrit
+        ? `rgba(239, 68, 68, ${0.28 * pulse})`
+        : isCooling
+          ? `rgba(34, 211, 238, ${0.24 * pulse})`
+          : isWarn
+            ? `rgba(245, 158, 11, ${0.2 * pulse})`
+            : isBalanced
+              ? `rgba(34, 197, 94, ${0.12 * pulse})`
+              : `rgba(239, 68, 68, ${0.1 * pulse})`;
       ctx.fill();
 
+      // Animated heat sparks when overheating/critical, or cryo mist ring when cooling
+      if (isCrit || isWarn) {
+        const sparkCount = isCrit ? 6 : 3;
+        for (let s = 0; s < sparkCount; s++) {
+          const ang = this.time * (isCrit ? 4.2 : 2.1) + (s * Math.PI * 2) / sparkCount;
+          const dist = radius + 8 + ((this.time * 18 + s * 7) % 10);
+          ctx.beginPath();
+          ctx.arc(rcx + Math.cos(ang) * dist, rcy + Math.sin(ang) * dist, isCrit ? 3 : 2, 0, Math.PI * 2);
+          ctx.fillStyle = isCrit ? '#fb7185' : '#fbbf24';
+          ctx.fill();
+        }
+      } else if (isCooling) {
+        ctx.beginPath();
+        ctx.arc(rcx, rcy, radius + 12, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
       ctx.beginPath();
-      ctx.arc(rcx, rcy, radius + 10, 0, Math.PI * 2);
+      ctx.arc(rcx, rcy, radius + 8, 0, Math.PI * 2);
       ctx.fillStyle = '#120f0d';
       ctx.fill();
       ctx.lineWidth = 3.5;
-      ctx.strokeStyle = borderCol;
+      ctx.strokeStyle = isCrit ? COLORS.red : isWarn ? COLORS.amber : borderCol;
       ctx.stroke();
 
       // Copper poles
@@ -464,8 +546,8 @@
         ctx.save();
         ctx.translate(rcx, rcy);
         ctx.rotate((i * Math.PI) / 4);
-        ctx.fillStyle = '#c26b38';
-        ctx.fillRect(-5, -radius - 5, 10, 12);
+        ctx.fillStyle = isCrit ? '#f87171' : '#c26b38';
+        ctx.fillRect(-4, -radius - 4, 8, 10);
         ctx.restore();
       }
 
@@ -477,23 +559,23 @@
         ctx.save();
         ctx.rotate((i * Math.PI) / 3);
         ctx.fillStyle = i % 2 === 0 ? '#5c4b3e' : '#3d3129';
-        this._roundRect(ctx, -6, -radius + 10, 12, radius - 14, 3);
+        this._roundRect(ctx, -5, -radius + 8, 10, radius - 12, 3);
         ctx.fill();
         ctx.restore();
       }
       ctx.beginPath();
-      ctx.arc(0, 0, 18, 0, Math.PI * 2);
-      ctx.fillStyle = isBalanced ? '#14532d' : '#261a14';
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
+      ctx.fillStyle = isCrit ? '#7f1d1d' : isBalanced ? '#14532d' : '#261a14';
       ctx.fill();
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = isBalanced ? COLORS.green : accent;
+      ctx.strokeStyle = isCrit ? COLORS.red : isBalanced ? COLORS.green : accent;
       ctx.stroke();
       ctx.restore();
 
       // Separate Voltage Meter Readout Box
-      const boxY = y + 210;
+      const boxY = y + 178;
       ctx.fillStyle = '#0d0b0a';
-      this._roundRect(ctx, x + 20, boxY, w - 40, 72, 8);
+      this._roundRect(ctx, x + 20, boxY, w - 40, 58, 8);
       ctx.fill();
       ctx.strokeStyle = borderCol;
       ctx.lineWidth = 1.4;
@@ -502,24 +584,24 @@
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 10px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`MOTOR ${which} VOLTAGE`, x + 34, boxY + 20);
-      ctx.fillStyle = stateTextCol;
-      ctx.font = 'bold 28px Consolas, monospace';
-      ctx.fillText(`${voltage} V`, x + 34, boxY + 54);
+      ctx.fillText(`MOTOR ${which} VOLTAGE`, x + 34, boxY + 18);
+      ctx.fillStyle = isBalanced ? COLORS.greenLight : COLORS.redLight;
+      ctx.font = 'bold 25px Consolas, monospace';
+      ctx.fillText(`${voltage} V`, x + 34, boxY + 46);
 
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 10px Consolas, monospace';
       ctx.textAlign = 'right';
-      ctx.fillText('TARGET', x + w - 34, boxY + 20);
+      ctx.fillText('TARGET', x + w - 34, boxY + 18);
       ctx.fillStyle = COLORS.amberLight;
-      ctx.font = 'bold 23px Consolas, monospace';
-      ctx.fillText(`${target} V`, x + w - 34, boxY + 52);
+      ctx.font = 'bold 21px Consolas, monospace';
+      ctx.fillText(`${target} V`, x + w - 34, boxY + 45);
 
       // Voltage Meter Bar (0..100V)
       const barX = x + 24;
-      const barY = y + 296;
+      const barY = y + 244;
       const barW = w - 48;
-      const barH = 18;
+      const barH = 14;
       ctx.fillStyle = '#0f0c0b';
       this._roundRect(ctx, barX, barY, barW, barH, 5);
       ctx.fill();
@@ -534,7 +616,91 @@
 
       const targetX = barX + (target / this.level.maxVoltage) * barW;
       ctx.fillStyle = '#fde68a';
-      ctx.fillRect(targetX - 2, barY - 4, 4, barH + 8);
+      ctx.fillRect(targetX - 2, barY - 3, 4, barH + 6);
+
+      // Individual Temperature Gauge + Cooling Vent Control
+      const tempY = y + 270;
+      const tempX = x + 22;
+      const tempW = 200;
+      const tempC = motorThermal ? motorThermal.tempRounded : 32;
+      const tempCol = isCrit ? COLORS.red : isWarn ? COLORS.amber : isCooling ? COLORS.cyan : COLORS.green;
+
+      ctx.fillStyle = P.textMuted;
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`MOTOR ${which} TEMP`, tempX, tempY + 11);
+
+      ctx.fillStyle = isCrit ? COLORS.redLight : isWarn ? COLORS.amberLight : COLORS.greenLight;
+      ctx.textAlign = 'right';
+      ctx.fillText(
+        isCrit ? `${tempC}°C OVERLOAD` : isWarn ? `${tempC}°C HOT` : `${tempC}°C SAFE`,
+        tempX + tempW,
+        tempY + 11
+      );
+
+      // Thermometer bar
+      const thBarY = tempY + 18;
+      const thBarH = 14;
+      ctx.fillStyle = '#0f0c0b';
+      this._roundRect(ctx, tempX, thBarY, tempW, thBarH, 4);
+      ctx.fill();
+      ctx.strokeStyle = isCrit ? COLORS.red : isWarn ? COLORS.amber : '#3b2e25';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      const tempRatio = motorThermal ? motorThermal.ratio : 0.1;
+      const tempFillW = Math.max(4, Math.min(tempW - 4, (tempW - 4) * tempRatio));
+      ctx.fillStyle = tempCol;
+      this._roundRect(ctx, tempX + 2, thBarY + 2, tempFillW, thBarH - 4, 3);
+      ctx.fill();
+
+      // Warning & Critical temperature tick markers on bar
+      const thermalCfg = this.level.cfg.THERMAL;
+      const span = thermalCfg.MAX_TEMP_C - thermalCfg.MIN_TEMP_C;
+      const warnX = tempX + ((thermalCfg.WARNING_TEMP_C - thermalCfg.MIN_TEMP_C) / span) * tempW;
+      const critX = tempX + ((thermalCfg.CRITICAL_TEMP_C - thermalCfg.MIN_TEMP_C) / span) * tempW;
+      ctx.fillStyle = COLORS.amberLight;
+      ctx.fillRect(warnX, thBarY - 2, 2, thBarH + 4);
+      ctx.fillStyle = COLORS.redLight;
+      ctx.fillRect(critX, thBarY - 2, 2, thBarH + 4);
+
+      ctx.fillStyle = motorThermal?.isOverVoltage ? COLORS.redLight : P.textMuted;
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(
+        motorThermal?.isOverVoltage
+          ? `OVER SAFE RANGE (>${motorThermal.safeMaxVoltage}V) ▲`
+          : `SAFE RANGE ≤ ${motorThermal?.safeMaxVoltage ?? target}V`,
+        tempX,
+        tempY + 45
+      );
+
+      // Cryo Cooling Vent Button
+      const coolReady = Boolean(motorThermal?.coolReady);
+      const coolLabel = isCooling
+        ? 'COOLING...'
+        : !coolReady
+          ? `WAIT ${motorThermal.cooldownTimer.toFixed(1)}s`
+          : `❄ COOL [${coolKey}]`;
+      ctx.fillStyle = isCooling
+        ? 'rgba(34, 211, 238, 0.28)'
+        : coolReady
+          ? coolHover
+            ? '#164e63'
+            : '#0c2d3a'
+          : '#1c1816';
+      this._roundRect(ctx, coolBtn.x, coolBtn.y, coolBtn.w, coolBtn.h, 7);
+      ctx.fill();
+      ctx.strokeStyle = isCooling || coolReady ? COLORS.cyan : '#47382d';
+      ctx.lineWidth = isCooling || coolHover ? 2 : 1.3;
+      ctx.stroke();
+
+      ctx.fillStyle = isCooling || coolReady ? '#cffafe' : P.textMuted;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(coolLabel, coolBtn.x + coolBtn.w / 2, coolBtn.y + coolBtn.h / 2);
+      ctx.textBaseline = 'alphabetic';
 
       // Independent Potentiometer Slider
       ctx.fillStyle = P.textMuted;
@@ -591,7 +757,7 @@
       ctx.restore();
     }
 
-    _drawSynchronizationConsole(ctx, P, stage, sync) {
+    _drawSynchronizationConsole(ctx, P, stage, sync, thermal) {
       const x = 442;
       const y = 114;
       const w = 396;
@@ -761,14 +927,16 @@
         ctx.fill();
       }
 
-      ctx.fillStyle = statusTextCol;
+      ctx.fillStyle = thermal?.anyCritical ? COLORS.redLight : statusTextCol;
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.textAlign = 'center';
-      const lockLabel = isSync
-        ? `MOTORS SYNCHRONIZED — LOCKING IN ${Math.round(holdPct * 100)}%`
-        : isDrift
-          ? `PHASE DRIFT (${sync.syncPct}%) — BALANCE BOTH MOTORS`
-          : `DESYNCHRONIZED — ALIGN A & B TARGETS`;
+      const lockLabel = thermal?.anyCritical
+        ? 'OVERLOAD CRITICAL — COOL MOTOR TO LOCK!'
+        : isSync
+          ? `MOTORS SYNCHRONIZED — LOCKING IN ${Math.round(holdPct * 100)}%`
+          : isDrift
+            ? `PHASE DRIFT (${sync.syncPct}%) — BALANCE BOTH MOTORS`
+            : `DESYNCHRONIZED — ALIGN A & B TARGETS`;
       ctx.fillText(lockLabel, x + w / 2, lockY + 25);
 
       ctx.restore();
@@ -809,26 +977,29 @@
       ctx.fillStyle = COLORS.amberLight;
       ctx.font = 'bold 13px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('LEVEL 2 GUIDE // TWIN MOTOR BALANCING CHALLENGE (5 TASKS)', bx + 20, by + 26);
+      ctx.fillText('LEVEL 2 GUIDE // TWIN MOTOR BALANCING & OVERLOAD CHALLENGE', bx + 20, by + 26);
 
       ctx.fillStyle = P.textLight;
       ctx.font = '14px "Segoe UI", Arial, sans-serif';
       ctx.fillText(
-        `1. Balance Motor A (A / D or Left Slider) and Motor B (← / → or Right Slider) independently while staying within ${this.level.maxCombinedVoltage} V combined.`,
+        `1. Balance Motor A (A / D) and Motor B (← / →) within ${this.level.maxCombinedVoltage} V total; exceeding a motor's safe voltage heats it rapidly.`,
         bx + 20,
         by + 52
       );
       ctx.fillText(
-        `2. Match both targets within ±${this.level.getCurrentTolerance()} V simultaneously to maximize Accuracy & Synchronization across all 5 tasks.`,
+        `2. Restore safe range to cool down, or trigger COOL VENT (Q / E or button) to prevent critical overload (≥${this.level.cfg.THERMAL.CRITICAL_TEMP_C}°C) for bonus points.`,
         bx + 20,
         by + 74
       );
 
-      ctx.fillStyle = this.level.limitClamped
+      const thermal = this.level.thermalState || this.level.thermalSystem.getSnapshot();
+      ctx.fillStyle = thermal.anyCritical || this.level.limitClamped
         ? COLORS.redLight
-        : this.level.syncState.bothBalanced
-          ? COLORS.greenLight
-          : COLORS.amberLight;
+        : thermal.anyWarning
+          ? COLORS.amberLight
+          : this.level.syncState.bothBalanced
+            ? COLORS.greenLight
+            : COLORS.amberLight;
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.fillText(`LIVE HINT: ${this.level.getDirectionHint()}`, bx + 20, by + 100);
       ctx.restore();

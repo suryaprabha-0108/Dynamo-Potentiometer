@@ -231,10 +231,10 @@
             </p>
           </div>
           <div class="instruction-block instruction-block--amber">
-            <h3>Balancing &amp; Combined Limit</h3>
+            <h3>Balancing, Overload &amp; Cooling</h3>
             <p>
-              Match both separate targets across <strong>5 progressive tasks</strong> while keeping combined voltage
-              (<code>A + B</code>) at or below <code>140 V</code> to maximize accuracy &amp; synchronization.
+              Match both targets across <strong>5 progressive tasks</strong> within <code>140 V</code> total.
+              Exceeding safe voltage heats a motor—restore safe range or use <code>COOL VENT</code> (<code>Q</code> / <code>E</code>) to prevent overload!
             </p>
           </div>
         </div>
@@ -317,6 +317,7 @@
   <script defer src="src/systems/VoltageCalibrationSystem.js"></script>
   <script defer src="src/systems/PowerStabilitySystem.js"></script>
   <script defer src="src/systems/PowerSurgeSystem.js"></script>
+  <script defer src="src/systems/MotorThermalSystem.js"></script>
   <script defer src="src/levels/TrainingStationLevel.js"></script>
   <script defer src="src/renderers/TrainingStationRenderer.js"></script>
   <script defer src="src/levels/TwinMotorLevel.js"></script>

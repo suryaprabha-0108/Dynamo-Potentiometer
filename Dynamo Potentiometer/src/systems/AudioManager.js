@@ -162,6 +162,81 @@
       }
     }
 
+    /** High-temp overheating caution beep for Twin Motors. */
+    playOverheatWarningBeep() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.linearRampToValueAtTime(880, now + 0.14);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.075, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.2);
+      } catch (_) {
+        // Ignore audio errors
+      }
+    }
+
+    /** Urgent dual-pulse overload klaxon when a motor reaches critical temperature. */
+    playOverloadAlarm() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        [0, 0.16].forEach((offset) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const start = now + offset;
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(420, start);
+          osc.frequency.setValueAtTime(310, start + 0.07);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.exponentialRampToValueAtTime(0.085, start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.13);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.14);
+        });
+      } catch (_) {
+        // Ignore audio errors
+      }
+    }
+
+    /** Crisp cryo-coolant vent sweep when player triggers motor cooling. */
+    playCoolantVentSound() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1180, now);
+        osc.frequency.exponentialRampToValueAtTime(440, now + 0.26);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.07, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      } catch (_) {
+        // Ignore audio errors
+      }
+    }
+
     /** Celebratory hydroelectric victory chord fanfare on Level 1 completion. */
     playVictoryFanfare() {
       const ctx = this._ensureContext();

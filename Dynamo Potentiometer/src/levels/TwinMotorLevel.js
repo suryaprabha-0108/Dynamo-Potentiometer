@@ -25,6 +25,7 @@
         totalVoltage: this.cfg.MAX_VOLTAGE,
         toleranceVolts: this.cfg.TOLERANCE_VOLTS,
       });
+      this.thermalSystem = new DynamoGame.MotorThermalSystem(this.cfg);
 
       this.reset();
     }
@@ -60,6 +61,14 @@
       this.phaseSamples = [];
       this.accuracySamples = [];
       this.accuracyBonusTotal = 0;
+
+      this.thermalSystem.reset();
+      this.thermalState = this.thermalSystem.getSnapshot();
+      this.overloadCount = 0;
+      this.totalPenaltyPoints = 0;
+      this.noOverloadStages = 0;
+      this.overloadBonusTotal = 0;
+      this._overloadAlarmCooldown = 0;
 
       this._evaluateSync();
     }
@@ -141,6 +150,24 @@
       this.setVoltageB(this.voltageB + deltaVolts);
     }
 
+    coolMotorA() {
+      return this._triggerCooling('A');
+    }
+
+    coolMotorB() {
+      return this._triggerCooling('B');
+    }
+
+    _triggerCooling(which) {
+      if (this.status !== 'playing') return false;
+      const triggered = this.thermalSystem.triggerCooling(which);
+      if (!triggered) return false;
+      this.audio.playCoolantVentSound();
+      this.thermalState = this.thermalSystem.getSnapshot();
+      this.eventBus.emit('twinMotor:telemetryUpdated', this.getTelemetrySnapshot());
+      return true;
+    }
+
     toggleTutorial() {
       this.tutorialVisible = !this.tutorialVisible;
     }
@@ -201,6 +228,9 @@
         targetB: stage.targetB,
         tolerance: this.getCurrentTolerance(),
         sync: this.syncState,
+        thermal: this.thermalState || this.thermalSystem.getSnapshot(),
+        overloadCount: this.overloadCount,
+        noOverloadStages: this.noOverloadStages,
         score: this.score,
         bestScore: this.bestScore,
         stageNumber: Math.min(this.stages.length, this.stageIndex + 1),
@@ -212,9 +242,23 @@
     getDirectionHint() {
       const st = this.getCurrentStage();
       const { motorABalanced, motorBBalanced, bothBalanced } = this.syncState;
+      const thermal = this.thermalState || this.thermalSystem.getSnapshot();
+
+      if (thermal.anyCritical) {
+        const hotWhich = thermal.A.isCritical ? 'A' : 'B';
+        const hotTemp = thermal[hotWhich].tempRounded;
+        const coolKey = hotWhich === 'A' ? 'Q' : 'E';
+        return `OVERLOAD CRITICAL ON MOTOR ${hotWhich} (${hotTemp}°C)! Lower voltage & press ${coolKey} / COOL VENT!`;
+      }
       if (this.limitClamped) {
         const other = this.limitClamped === 'A' ? 'B' : 'A';
         return `COMBINED BUS LIMIT (${this.maxCombinedVoltage}V MAX) REACHED! Lower Motor ${other} before raising Motor ${this.limitClamped}.`;
+      }
+      if (thermal.anyWarning) {
+        const warnWhich = thermal.A.isOverheating ? 'A' : 'B';
+        const warnTemp = thermal[warnWhich].tempRounded;
+        const coolKey = warnWhich === 'A' ? 'Q' : 'E';
+        return `OVERHEAT WARNING: Motor ${warnWhich} at ${warnTemp}°C — restore target range or press ${coolKey} to cool!`;
       }
       if (bothBalanced) return 'SYNCHRONIZED! Hold steady to lock in Twin-Motor phase.';
 
@@ -262,8 +306,44 @@
       if (options.paused || this.status !== 'playing') return;
 
       this.elapsedTime += dt;
+      this._overloadAlarmCooldown = Math.max(0, this._overloadAlarmCooldown - dt);
 
-      if (this.syncState.bothBalanced) {
+      const prevSnap = this.thermalState || this.thermalSystem.getSnapshot();
+      const thermalRes = this.thermalSystem.update(dt, {
+        voltageA: this.voltageA,
+        voltageB: this.voltageB,
+        stage: this.getCurrentStage(),
+        tolerance: this.getCurrentTolerance(),
+      });
+      this.thermalState = this.thermalSystem.getSnapshot();
+
+      if (thermalRes.newlyCritical) {
+        this.overloadCount += 1;
+        this.audio.playOverloadAlarm();
+        this._overloadAlarmCooldown = 2.0;
+      } else if (this.thermalState.anyCritical && this._overloadAlarmCooldown === 0) {
+        this.audio.playOverloadAlarm();
+        this._overloadAlarmCooldown = 2.0;
+      } else if (thermalRes.newlyWarning) {
+        this.audio.playOverheatWarningBeep();
+      }
+
+      if (thermalRes.penaltyPoints > 0) {
+        this.score = Math.max(0, this.score - thermalRes.penaltyPoints);
+        this.totalPenaltyPoints += thermalRes.penaltyPoints;
+      }
+
+      if (
+        prevSnap.A.tempRounded !== this.thermalState.A.tempRounded ||
+        prevSnap.B.tempRounded !== this.thermalState.B.tempRounded ||
+        prevSnap.A.status !== this.thermalState.A.status ||
+        prevSnap.B.status !== this.thermalState.B.status ||
+        thermalRes.penaltyPoints > 0
+      ) {
+        this.eventBus.emit('twinMotor:telemetryUpdated', this.getTelemetrySnapshot());
+      }
+
+      if (this.syncState.bothBalanced && !this.thermalState.anyCritical) {
         this.holdElapsed += dt;
         if (this.holdElapsed >= this.cfg.HOLD_DURATION_SEC) {
           this._completeStage();
@@ -279,16 +359,24 @@
       const accuracyRatio = Math.max(0, 1 - avgErr / (tol + 1));
       const accuracyBonus = Math.round(accuracyRatio * (this.cfg.STAGE_ACCURACY_BONUS ?? 120));
       const syncBonus = Math.round((this.syncState.syncPct / 100) * (this.cfg.STAGE_SYNC_BONUS ?? 80));
-      const awarded = (this.cfg.STAGE_BASE_SCORE ?? 200) + accuracyBonus + syncBonus;
+      const preventedOverload = !(this.thermalState && this.thermalState.stageHadCritical);
+      const overloadBonus = preventedOverload ? (this.cfg.STAGE_NO_OVERLOAD_BONUS ?? 100) : 0;
+      const awarded = (this.cfg.STAGE_BASE_SCORE ?? 200) + accuracyBonus + syncBonus + overloadBonus;
 
       this.score += awarded;
       this.accuracyBonusTotal += accuracyBonus;
+      if (preventedOverload) {
+        this.noOverloadStages += 1;
+        this.overloadBonusTotal += overloadBonus;
+      }
       this.phaseSamples.push(this.syncState.syncPct);
       this.accuracySamples.push(this.syncState.accuracyPct);
       this.holdElapsed = 0;
 
       const clearedNum = this.stageIndex + 1;
-      this.stageBannerText = `TASK ${clearedNum}/${this.stages.length} BALANCED (${this.syncState.accuracyPct}% ACC)! +${awarded} PTS`;
+      this.stageBannerText = preventedOverload
+        ? `TASK ${clearedNum}/${this.stages.length} CLEAR (+${overloadBonus} SAFE TEMP)! +${awarded} PTS`
+        : `TASK ${clearedNum}/${this.stages.length} BALANCED (${this.syncState.accuracyPct}% ACC)! +${awarded} PTS`;
       this.stageBannerTimer = 2.2;
       this.audio.playRecoveryChime();
 
@@ -312,12 +400,18 @@
           averageAccuracyPct: avgAccuracy,
           averageSyncPct: avgSync,
           accuracyBonusTotal: this.accuracyBonusTotal,
+          overloadCount: this.overloadCount,
+          noOverloadStages: this.noOverloadStages,
+          overloadBonusTotal: this.overloadBonusTotal,
+          totalPenaltyPoints: this.totalPenaltyPoints,
           completionTimeSec: Math.round(this.elapsedTime),
           completedStages: this.stages.length,
           totalStages: this.stages.length,
         });
       } else {
         this.stageIndex += 1;
+        this.thermalSystem.beginNextStage();
+        this.thermalState = this.thermalSystem.getSnapshot();
         this._evaluateSync();
       }
     }
