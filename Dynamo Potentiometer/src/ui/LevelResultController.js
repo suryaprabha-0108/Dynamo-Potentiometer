@@ -117,8 +117,9 @@
         if (isTwin) {
           const safeTasks = summary.noOverloadStages ?? summary.totalStages ?? 5;
           const totalTasks = summary.totalStages ?? 5;
+          const recCount = summary.recoveriesCount ?? 0;
           this.els.subtitle.textContent =
-            `All ${totalTasks} Twin Motor tasks completed (${summary.averageSyncPct ?? 100}% avg sync, overload prevented on ${safeTasks}/${totalTasks} tasks).`;
+            `All ${totalTasks} cooling & balancing tasks completed (${summary.averageSyncPct ?? 100}% avg sync, ${safeTasks}/${totalTasks} overload-free, ${recCount} thermal recoveries).`;
         } else {
           const timeBonus = summary.timeBonus ?? 0;
           const stabBonus = summary.stabilityBonusTotal ?? 0;

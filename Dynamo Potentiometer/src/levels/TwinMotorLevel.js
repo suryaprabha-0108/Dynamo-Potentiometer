@@ -68,6 +68,8 @@
       this.totalPenaltyPoints = 0;
       this.noOverloadStages = 0;
       this.overloadBonusTotal = 0;
+      this.recoveriesCount = 0;
+      this.recoveryBonusTotal = 0;
       this._overloadAlarmCooldown = 0;
 
       this._evaluateSync();
@@ -151,18 +153,42 @@
     }
 
     coolMotorA() {
-      return this._triggerCooling('A');
+      return this.toggleCooling('A');
     }
 
     coolMotorB() {
-      return this._triggerCooling('B');
+      return this.toggleCooling('B');
     }
 
-    _triggerCooling(which) {
+    toggleCooling(which) {
       if (this.status !== 'playing') return false;
-      const triggered = this.thermalSystem.triggerCooling(which);
+      const res = this.thermalSystem.toggleCooling(which);
+      if (res.lowEnergyBlocked) {
+        this.audio.playSurgeFailTone();
+        this.stageBannerText = 'LOW COOLING ENERGY! WAIT FOR RECHARGE OR USE EMERGENCY COOL [SPACE]!';
+        this.stageBannerTimer = 1.8;
+        this.thermalState = this.thermalSystem.getSnapshot();
+        this.eventBus.emit('twinMotor:telemetryUpdated', this.getTelemetrySnapshot());
+        return false;
+      }
+      if (!res.changed) return false;
+      if (res.active) {
+        this.audio.playCoolantVentSound();
+      } else {
+        this.audio.playCoolingDeactivateSound();
+      }
+      this.thermalState = this.thermalSystem.getSnapshot();
+      this.eventBus.emit('twinMotor:telemetryUpdated', this.getTelemetrySnapshot());
+      return true;
+    }
+
+    triggerEmergencyCooling() {
+      if (this.status !== 'playing') return false;
+      const triggered = this.thermalSystem.triggerEmergencyCooling();
       if (!triggered) return false;
-      this.audio.playCoolantVentSound();
+      this.audio.playEmergencyCoolingSound();
+      this.stageBannerText = 'EMERGENCY CRYO COOLING ACTIVATED ACROSS BOTH MOTORS!';
+      this.stageBannerTimer = 1.9;
       this.thermalState = this.thermalSystem.getSnapshot();
       this.eventBus.emit('twinMotor:telemetryUpdated', this.getTelemetrySnapshot());
       return true;
@@ -231,6 +257,8 @@
         thermal: this.thermalState || this.thermalSystem.getSnapshot(),
         overloadCount: this.overloadCount,
         noOverloadStages: this.noOverloadStages,
+        recoveriesCount: this.recoveriesCount,
+        recoveryBonusTotal: this.recoveryBonusTotal,
         score: this.score,
         bestScore: this.bestScore,
         stageNumber: Math.min(this.stages.length, this.stageIndex + 1),
@@ -248,7 +276,11 @@
         const hotWhich = thermal.A.isCritical ? 'A' : 'B';
         const hotTemp = thermal[hotWhich].tempRounded;
         const coolKey = hotWhich === 'A' ? 'Q' : 'E';
-        return `OVERLOAD CRITICAL ON MOTOR ${hotWhich} (${hotTemp}°C)! Lower voltage & press ${coolKey} / COOL VENT!`;
+        const emergTip = thermal.emergencyReady ? ' or SPACE (Emergency)' : '';
+        return `OVERLOAD CRITICAL ON MOTOR ${hotWhich} (${hotTemp}°C)! Lower voltage & press ${coolKey}${emergTip}!`;
+      }
+      if (thermal.lowCoolingEnergy && (thermal.A.isOverheating || thermal.B.isOverheating)) {
+        return `LOW COOLING ENERGY (${thermal.coolingEnergy}%)! Restore safe voltage or use Emergency Cooling [SPACE]!`;
       }
       if (this.limitClamped) {
         const other = this.limitClamped === 'A' ? 'B' : 'A';
@@ -258,7 +290,7 @@
         const warnWhich = thermal.A.isOverheating ? 'A' : 'B';
         const warnTemp = thermal[warnWhich].tempRounded;
         const coolKey = warnWhich === 'A' ? 'Q' : 'E';
-        return `OVERHEAT WARNING: Motor ${warnWhich} at ${warnTemp}°C — restore target range or press ${coolKey} to cool!`;
+        return `OVERHEAT WARNING: Motor ${warnWhich} at ${warnTemp}°C — restore safe voltage or toggle FAN [${coolKey}]!`;
       }
       if (bothBalanced) return 'SYNCHRONIZED! Hold steady to lock in Twin-Motor phase.';
 
@@ -292,6 +324,7 @@
       this.rotorBAngle = (this.rotorBAngle + speedB * dt) % (Math.PI * 2);
       this.syncRingAngle =
         (this.syncRingAngle + (this.syncState.bothBalanced ? 2.4 : 0.8) * dt) % (Math.PI * 2);
+      this.thermalSystem.updateVisuals(dt);
 
       if (this.stageBannerTimer > 0) {
         this.stageBannerTimer = Math.max(0, this.stageBannerTimer - dt);
@@ -303,7 +336,10 @@
         }
       }
 
-      if (options.paused || this.status !== 'playing') return;
+      if (options.paused || this.status !== 'playing') {
+        this.thermalState = this.thermalSystem.getSnapshot();
+        return;
+      }
 
       this.elapsedTime += dt;
       this._overloadAlarmCooldown = Math.max(0, this._overloadAlarmCooldown - dt);
@@ -328,9 +364,23 @@
         this.audio.playOverheatWarningBeep();
       }
 
+      if (thermalRes.deactivatedSound) {
+        this.audio.playCoolingDeactivateSound();
+      }
+
       if (thermalRes.penaltyPoints > 0) {
         this.score = Math.max(0, this.score - thermalRes.penaltyPoints);
         this.totalPenaltyPoints += thermalRes.penaltyPoints;
+      }
+
+      if (thermalRes.recoveryBonus > 0) {
+        this.score += thermalRes.recoveryBonus;
+        this.recoveryBonusTotal += thermalRes.recoveryBonus;
+        this.recoveriesCount += thermalRes.recoveredMotors.length;
+        const motorsLabel = thermalRes.recoveredMotors.join(' & ');
+        this.stageBannerText = `MOTOR ${motorsLabel} RECOVERED! +${thermalRes.recoveryBonus} RECOVERY BONUS`;
+        this.stageBannerTimer = 2.0;
+        this.audio.playRecoveryChime();
       }
 
       if (
@@ -338,7 +388,12 @@
         prevSnap.B.tempRounded !== this.thermalState.B.tempRounded ||
         prevSnap.A.status !== this.thermalState.A.status ||
         prevSnap.B.status !== this.thermalState.B.status ||
-        thermalRes.penaltyPoints > 0
+        prevSnap.A.coolingActive !== this.thermalState.A.coolingActive ||
+        prevSnap.B.coolingActive !== this.thermalState.B.coolingActive ||
+        prevSnap.coolingEnergy !== this.thermalState.coolingEnergy ||
+        prevSnap.emergencyActive !== this.thermalState.emergencyActive ||
+        thermalRes.penaltyPoints > 0 ||
+        thermalRes.recoveryBonus > 0
       ) {
         this.eventBus.emit('twinMotor:telemetryUpdated', this.getTelemetrySnapshot());
       }
@@ -403,6 +458,8 @@
           overloadCount: this.overloadCount,
           noOverloadStages: this.noOverloadStages,
           overloadBonusTotal: this.overloadBonusTotal,
+          recoveriesCount: this.recoveriesCount,
+          recoveryBonusTotal: this.recoveryBonusTotal,
           totalPenaltyPoints: this.totalPenaltyPoints,
           completionTimeSec: Math.round(this.elapsedTime),
           completedStages: this.stages.length,

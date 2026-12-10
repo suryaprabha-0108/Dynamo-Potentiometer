@@ -94,13 +94,16 @@
             if (!isRepeat) this.twinLevel.nudgeVoltageB(step);
           }
 
-          // Independent Motor Cooling Vents: Q (Motor A) and E (Motor B)
+          // Independent Motor Cooling Fans (Q / E) and Emergency Cryo Cooling (Space)
           if (!isRepeat && (key === 'q' || key === 'Q')) {
             evt.originalEvent?.preventDefault?.();
             this.twinLevel.coolMotorA();
           } else if (!isRepeat && (key === 'e' || key === 'E')) {
             evt.originalEvent?.preventDefault?.();
             this.twinLevel.coolMotorB();
+          } else if (!isRepeat && (evt.code === 'Space' || key === ' ')) {
+            evt.originalEvent?.preventDefault?.();
+            this.twinLevel.triggerEmergencyCooling();
           }
         }),
         this.eventBus.on('twinMotor:beginChallenge', () => {

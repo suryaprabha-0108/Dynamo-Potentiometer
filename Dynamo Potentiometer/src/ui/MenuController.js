@@ -170,8 +170,18 @@
         this.els.hudTimer.classList.toggle('hud-timer--warning', atLimit);
       }
 
-      if (this.els.hudSurgePill) {
-        this.els.hudSurgePill.classList.add('hidden');
+      if (this.els.hudSurgePill && this.els.hudSurgeText) {
+        const showEmerg = Boolean(thermal.emergencyActive);
+        const showLowCool = Boolean(thermal.lowCoolingEnergy);
+        const showAlert = showEmerg || showLowCool;
+        this.els.hudSurgePill.classList.toggle('hidden', !showAlert);
+        if (showAlert) {
+          this.els.hudSurgePill.classList.toggle('hud-surge--warning', showLowCool && !showEmerg);
+          this.els.hudSurgePill.classList.toggle('hud-surge--active', showEmerg);
+          this.els.hudSurgeText.textContent = showEmerg
+            ? `CRYO COOL ${thermal.emergencyTimer.toFixed(1)}s`
+            : `LOW COOL PWR ${thermal.coolingEnergy}%`;
+        }
       }
     }
 

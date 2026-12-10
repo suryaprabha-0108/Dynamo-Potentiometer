@@ -41,15 +41,59 @@
       this.plusBBtn = { x: 1134, y: 504, w: 66, h: 34 };
       this.coolBBtn = { x: 1094, y: 374, w: 114, h: 36 };
 
+      this.emergencyCoolBtn = { x: 470, y: 420, w: 340, h: 36 };
       this.tutorialBtn = { x: 1052, y: 16, w: 196, h: 58 };
 
       this.draggingTarget = null; // 'A' | 'B' | null
       this.hoveringSlider = null; // 'A' | 'B' | null
-      this.hoveredButton = null; // 'minusA' | 'plusA' | 'coolA' | 'minusB' | 'plusB' | 'coolB' | 'tutorial' | null
+      this.hoveredButton = null; // 'minusA' | 'plusA' | 'coolA' | 'minusB' | 'plusB' | 'coolB' | 'emergencyCool' | 'tutorial' | null
+      this.coolingParticles = [];
+      this._particleAccum = 0;
     }
 
     update(dt) {
       this.time += dt;
+      this._updateCoolingParticles(dt);
+    }
+
+    _updateCoolingParticles(dt) {
+      for (let i = this.coolingParticles.length - 1; i >= 0; i--) {
+        const p = this.coolingParticles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) {
+          this.coolingParticles.splice(i, 1);
+        }
+      }
+
+      if (this.level.status !== 'playing') return;
+      const thermal = this.level.thermalState || this.level.thermalSystem.getSnapshot();
+      this._particleAccum += dt;
+      if (this._particleAccum < 0.045) return;
+      this._particleAccum = 0;
+
+      ['A', 'B'].forEach((which) => {
+        const m = thermal[which];
+        if (!m || !m.coolingActive || this.coolingParticles.length >= 90) return;
+        const count = thermal.emergencyActive ? 2 : 1;
+        for (let k = 0; k < count; k++) {
+          const fanX = which === 'A' ? 116 : 1164;
+          const dir = which === 'A' ? 1 : -1;
+          const speed = (thermal.emergencyActive ? 165 : 115) + ((this.coolingParticles.length * 13) % 45);
+          const jitterY = (((this.time * 97 + k * 29 + this.coolingParticles.length * 17) % 36) - 18);
+          this.coolingParticles.push({
+            which,
+            x: fanX + dir * 24,
+            y: 206 + jitterY,
+            vx: dir * speed,
+            vy: jitterY * 0.35,
+            r: thermal.emergencyActive ? 3.2 : 2.3,
+            life: 0.95,
+            maxLife: 0.95,
+          });
+        }
+      });
     }
 
     getThumbCenter(which) {
@@ -94,6 +138,10 @@
         this.level.coolMotorB();
         return true;
       }
+      if (this._pointInRect(pt, this.emergencyCoolBtn)) {
+        this.level.triggerEmergencyCooling();
+        return true;
+      }
 
       if (this._inSliderHitArea(pt, this.trackA)) {
         this.draggingTarget = 'A';
@@ -128,6 +176,8 @@
         this.hoveredButton = 'coolA';
       } else if (this.level.status === 'playing' && this._pointInRect(pt, this.coolBBtn)) {
         this.hoveredButton = 'coolB';
+      } else if (this.level.status === 'playing' && this._pointInRect(pt, this.emergencyCoolBtn)) {
+        this.hoveredButton = 'emergencyCool';
       } else {
         this.hoveredButton = null;
       }
@@ -494,17 +544,94 @@
             : `UNBALANCED ±${error}V`;
       ctx.fillText(pillLabel, pillX + pillW / 2, y + 34);
 
-      // Rotating Pelton Electric Motor Assembly
-      const rcx = x + w / 2;
+      // Rotating Pelton Electric Motor Assembly + Animated Cooling Fan
+      const isEmerg = Boolean(this.level.thermalState?.emergencyActive);
+      const fanX = which === 'A' ? x + 68 : x + w - 68;
+      const fanY = y + 112;
+      const fanR = 26;
+      const rcx = which === 'A' ? x + w / 2 + 28 : x + w / 2 - 28;
       const rcy = y + 114;
-      const radius = 46;
+      const radius = 44;
+
+      // Cooling Fan Shroud & Spinning Blades
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(fanX, fanY, fanR + 5, 0, Math.PI * 2);
+      ctx.fillStyle = isCooling ? 'rgba(34, 211, 238, 0.16)' : '#120f0d';
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = isCooling ? COLORS.cyan : '#3f3127';
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(fanX, fanY);
+      ctx.rotate(motorThermal ? motorThermal.fanAngle : this.time);
+      for (let b = 0; b < 5; b++) {
+        ctx.save();
+        ctx.rotate((b * Math.PI * 2) / 5);
+        ctx.fillStyle = isCooling ? '#38bdf8' : '#574639';
+        this._roundRect(ctx, -3, -fanR + 3, 6, fanR - 6, 3);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fillStyle = isCooling ? '#cffafe' : '#2e241d';
+      ctx.fill();
+      ctx.restore();
+
+      // Cooling status badge under fan
+      const fanStatusLabel = isEmerg
+        ? 'EMERG COOL'
+        : motorThermal?.fanActive
+          ? 'FAN: ACTIVE'
+          : !motorThermal?.coolReady
+            ? 'LOW ENERGY'
+            : 'FAN: STANDBY';
+      ctx.fillStyle = isCooling
+        ? COLORS.cyan
+        : !motorThermal?.coolReady
+          ? COLORS.amberLight
+          : P.textMuted;
+      ctx.font = 'bold 9px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(fanStatusLabel, fanX, fanY + 41);
+
+      // Animated blue airflow streamlines when cooling is active
+      if (isCooling) {
+        const flowDir = which === 'A' ? 1 : -1;
+        const startX = fanX + flowDir * (fanR + 6);
+        const endX = rcx - flowDir * (radius + 6);
+        ctx.strokeStyle = isEmerg ? 'rgba(103, 232, 249, 0.85)' : 'rgba(56, 189, 248, 0.68)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 7]);
+        ctx.lineDashOffset = -flowDir * this.time * (isEmerg ? 75 : 50);
+        [-12, 0, 12].forEach((dy) => {
+          ctx.beginPath();
+          ctx.moveTo(startX, fanY + dy);
+          ctx.lineTo(endX, rcy + dy * 0.7);
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+
+      // Blue Cooling Mist Particles
+      this.coolingParticles.forEach((p) => {
+        if (p.which !== which) return;
+        const alpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(103, 232, 249, ${(0.75 * alpha).toFixed(2)})`;
+        ctx.fill();
+      });
 
       ctx.beginPath();
       ctx.arc(rcx, rcy, radius + 15, 0, Math.PI * 2);
       ctx.fillStyle = isCrit
         ? `rgba(239, 68, 68, ${0.28 * pulse})`
         : isCooling
-          ? `rgba(34, 211, 238, ${0.24 * pulse})`
+          ? `rgba(34, 211, 238, ${0.26 * pulse})`
           : isWarn
             ? `rgba(245, 158, 11, ${0.2 * pulse})`
             : isBalanced
@@ -526,7 +653,7 @@
       } else if (isCooling) {
         ctx.beginPath();
         ctx.arc(rcx, rcy, radius + 12, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(34, 211, 238, 0.7)';
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.75)';
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 6]);
         ctx.stroke();
@@ -538,7 +665,7 @@
       ctx.fillStyle = '#120f0d';
       ctx.fill();
       ctx.lineWidth = 3.5;
-      ctx.strokeStyle = isCrit ? COLORS.red : isWarn ? COLORS.amber : borderCol;
+      ctx.strokeStyle = isCrit ? COLORS.red : isCooling ? COLORS.cyan : isWarn ? COLORS.amber : borderCol;
       ctx.stroke();
 
       // Copper poles
@@ -675,27 +802,30 @@
         tempY + 45
       );
 
-      // Cryo Cooling Vent Button
+      // Individual Cooling Fan Toggle Button
+      const fanOn = Boolean(motorThermal?.fanActive);
       const coolReady = Boolean(motorThermal?.coolReady);
-      const coolLabel = isCooling
-        ? 'COOLING...'
-        : !coolReady
-          ? `WAIT ${motorThermal.cooldownTimer.toFixed(1)}s`
-          : `❄ COOL [${coolKey}]`;
-      ctx.fillStyle = isCooling
+      const coolLabel = isEmerg
+        ? 'EMERG COOL'
+        : fanOn
+          ? `❄ FAN ON [${coolKey}]`
+          : !coolReady
+            ? 'LOW ENERGY'
+            : `❄ FAN [${coolKey}]`;
+      ctx.fillStyle = isEmerg || fanOn
         ? 'rgba(34, 211, 238, 0.28)'
         : coolReady
           ? coolHover
             ? '#164e63'
             : '#0c2d3a'
-          : '#1c1816';
+          : '#291a14';
       this._roundRect(ctx, coolBtn.x, coolBtn.y, coolBtn.w, coolBtn.h, 7);
       ctx.fill();
-      ctx.strokeStyle = isCooling || coolReady ? COLORS.cyan : '#47382d';
-      ctx.lineWidth = isCooling || coolHover ? 2 : 1.3;
+      ctx.strokeStyle = isEmerg || fanOn || coolReady ? COLORS.cyan : COLORS.amber;
+      ctx.lineWidth = fanOn || isEmerg || coolHover ? 2 : 1.3;
       ctx.stroke();
 
-      ctx.fillStyle = isCooling || coolReady ? '#cffafe' : P.textMuted;
+      ctx.fillStyle = isEmerg || fanOn || coolReady ? '#cffafe' : COLORS.amberLight;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -759,9 +889,9 @@
 
     _drawSynchronizationConsole(ctx, P, stage, sync, thermal) {
       const x = 442;
-      const y = 114;
+      const y = 94;
       const w = 396;
-      const h = 428;
+      const h = 468;
       const isSync = sync.syncStatus === 'synchronized';
       const isDrift = sync.syncStatus === 'drifting';
       const borderCol = isSync ? COLORS.green : isDrift ? COLORS.amber : COLORS.red;
@@ -776,20 +906,20 @@
       ctx.fillStyle = P.textLight;
       ctx.font = 'bold 16px "Segoe UI", Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('MOTOR SYNCHRONIZATION', x + w / 2, y + 32);
+      ctx.fillText('MOTOR SYNCHRONIZATION', x + w / 2, y + 28);
 
       ctx.fillStyle = P.textMuted;
       ctx.font = '11px Consolas, monospace';
       ctx.fillText(
         `TASK ${this.level.stageIndex + 1}/${this.level.stages.length}: ${stage.label.toUpperCase()} (±${sync.tolerance}V)`,
         x + w / 2,
-        y + 50
+        y + 45
       );
 
       // Circular Synchronization Meter Gauge
       const gcx = x + w / 2;
-      const gcy = y + 138;
-      const gR = 64;
+      const gcy = y + 118;
+      const gR = 54;
       const visualRatio = Math.max(0, Math.min(1, this.level.visualSyncPct / 100));
       const startA = Math.PI * 0.75;
       const fullSpan = Math.PI * 1.5;
@@ -834,9 +964,9 @@
 
       // Accuracy & Combined Bus Voltage Strip
       const busX = x + 28;
-      const busY = y + 210;
+      const busY = y + 182;
       const busW = w - 56;
-      const busH = 26;
+      const busH = 24;
       const busRatio = Math.min(1, sync.combinedVoltage / sync.maxCombinedVoltage);
       const busCapped = Boolean(this.level.limitClamped) || sync.atCombinedLimit;
       ctx.fillStyle = '#0d0b0a';
@@ -857,16 +987,16 @@
       ctx.fillStyle = sync.bothBalanced ? COLORS.greenLight : P.textLight;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`ACC: ${sync.accuracyPct}%`, busX + 10, busY + 17);
+      ctx.fillText(`ACC: ${sync.accuracyPct}%`, busX + 10, busY + 16);
       ctx.textAlign = 'right';
       ctx.fillStyle = busCapped ? COLORS.redLight : COLORS.cyan;
-      ctx.fillText(`TOTAL BUS: ${sync.combinedVoltage}/${sync.maxCombinedVoltage} V`, busX + busW - 10, busY + 17);
+      ctx.fillText(`TOTAL BUS: ${sync.combinedVoltage}/${sync.maxCombinedVoltage} V`, busX + busW - 10, busY + 16);
 
       // Dual-Phase Oscilloscope (Motor A cyan wave vs Motor B amber wave converging when synced)
       const oscX = x + 28;
-      const oscY = y + 244;
+      const oscY = y + 212;
       const oscW = w - 56;
-      const oscH = 92;
+      const oscH = 64;
 
       ctx.fillStyle = '#0d0b0a';
       this._roundRect(ctx, oscX, oscY, oscW, oscH, 8);
@@ -878,16 +1008,16 @@
       ctx.fillStyle = P.textMuted;
       ctx.font = '10px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('DUAL PHASE MONITOR (A: CYAN / B: AMBER)', oscX + 10, oscY + 16);
+      ctx.fillText('DUAL PHASE MONITOR (A: CYAN / B: AMBER)', oscX + 10, oscY + 14);
 
-      const waveMidY = oscY + 54;
+      const waveMidY = oscY + 39;
       const phaseShift = ((this.level.voltageA - stage.targetA) - (this.level.voltageB - stage.targetB)) * 0.06;
 
       // Motor A sine wave
       ctx.beginPath();
       for (let i = 0; i <= oscW - 20; i += 4) {
         const t = (i / (oscW - 20)) * Math.PI * 4;
-        const wy = waveMidY + Math.sin(t - this.time * 5) * 20;
+        const wy = waveMidY + Math.sin(t - this.time * 5) * 14;
         if (i === 0) ctx.moveTo(oscX + 10 + i, wy);
         else ctx.lineTo(oscX + 10 + i, wy);
       }
@@ -899,7 +1029,7 @@
       ctx.beginPath();
       for (let i = 0; i <= oscW - 20; i += 4) {
         const t = (i / (oscW - 20)) * Math.PI * 4;
-        const wy = waveMidY + Math.sin(t - this.time * 5 + phaseShift) * 20;
+        const wy = waveMidY + Math.sin(t - this.time * 5 + phaseShift) * 14;
         if (i === 0) ctx.moveTo(oscX + 10 + i, wy);
         else ctx.lineTo(oscX + 10 + i, wy);
       }
@@ -907,11 +1037,69 @@
       ctx.lineWidth = 2.2;
       ctx.stroke();
 
+      // Cooling Energy Meter
+      const energyPct = thermal?.coolingEnergy ?? 100;
+      const lowEnergy = Boolean(thermal?.lowCoolingEnergy);
+      const ceX = x + 28;
+      const ceY = y + 286;
+      const ceW = w - 56;
+      const ceH = 30;
+      ctx.fillStyle = '#0d0b0a';
+      this._roundRect(ctx, ceX, ceY, ceW, ceH, 6);
+      ctx.fill();
+      ctx.strokeStyle = lowEnergy ? COLORS.amber : '#2e4452';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      const ceFillW = Math.max(0, ((ceW - 4) * energyPct) / 100);
+      ctx.fillStyle = lowEnergy ? 'rgba(245, 158, 11, 0.34)' : 'rgba(34, 211, 238, 0.28)';
+      this._roundRect(ctx, ceX + 2, ceY + 2, ceFillW, ceH - 4, 4);
+      ctx.fill();
+
+      ctx.fillStyle = lowEnergy ? COLORS.amberLight : '#cffafe';
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`COOLING ENERGY: ${energyPct}%`, ceX + 10, ceY + 19);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = lowEnergy ? COLORS.redLight : COLORS.cyan;
+      ctx.fillText(lowEnergy ? '⚠ LOW ENERGY!' : 'CRYO RESERVE OK', ceX + ceW - 10, ceY + 19);
+
+      // Emergency Cooling Button + Cooldown
+      const eb = this.emergencyCoolBtn;
+      const ebHover = this.hoveredButton === 'emergencyCool';
+      const ebActive = Boolean(thermal?.emergencyActive);
+      const ebReady = Boolean(thermal?.emergencyReady);
+      const ebLabel = ebActive
+        ? `⚡ EMERGENCY COOLING ACTIVE (${thermal.emergencyTimer.toFixed(1)}s)`
+        : !ebReady
+          ? `EMERGENCY COOLDOWN (${thermal.emergencyCooldown.toFixed(1)}s)`
+          : '⚡ EMERGENCY COOLING [SPACE]';
+
+      ctx.fillStyle = ebActive
+        ? 'rgba(34, 211, 238, 0.34)'
+        : ebReady
+          ? ebHover
+            ? '#0e7490'
+            : '#083344'
+          : '#1c1816';
+      this._roundRect(ctx, eb.x, eb.y, eb.w, eb.h, 8);
+      ctx.fill();
+      ctx.strokeStyle = ebActive || ebReady ? COLORS.cyan : '#47382d';
+      ctx.lineWidth = ebActive || ebHover ? 2.2 : 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = ebActive || ebReady ? '#ecfeff' : P.textMuted;
+      ctx.font = 'bold 12px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ebLabel, eb.x + eb.w / 2, eb.y + eb.h / 2);
+      ctx.textBaseline = 'alphabetic';
+
       // Synchronization Lock-In Progress Bar
       const lockX = x + 28;
-      const lockY = y + 356;
+      const lockY = y + 372;
       const lockW = w - 56;
-      const lockH = 42;
+      const lockH = 40;
 
       ctx.fillStyle = isSync ? '#071c12' : '#1b1410';
       this._roundRect(ctx, lockX, lockY, lockW, lockH, 8);
@@ -937,7 +1125,17 @@
           : isDrift
             ? `PHASE DRIFT (${sync.syncPct}%) — BALANCE BOTH MOTORS`
             : `DESYNCHRONIZED — ALIGN A & B TARGETS`;
-      ctx.fillText(lockLabel, x + w / 2, lockY + 25);
+      ctx.fillText(lockLabel, x + w / 2, lockY + 24);
+
+      // Thermal Recovery Footer Summary
+      ctx.fillStyle = P.textMuted;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        `RECOVERIES: ${this.level.recoveriesCount}  •  RECOVERY BONUS: +${this.level.recoveryBonusTotal} PTS`,
+        x + w / 2,
+        y + 444
+      );
 
       ctx.restore();
     }
@@ -946,7 +1144,9 @@
       const alpha = Math.min(1, this.level.stageBannerTimer);
       ctx.save();
       ctx.globalAlpha = alpha;
-      const bw = 420;
+      ctx.font = 'bold 14px Consolas, monospace';
+      const measured = ctx.measureText(this.level.stageBannerText || '').width;
+      const bw = Math.max(440, Math.min(740, Math.ceil(measured) + 44));
       const bh = 40;
       const bx = (DynamoGame.CONFIG.LOGICAL_WIDTH - bw) / 2;
       const by = 82;
@@ -959,9 +1159,8 @@
       ctx.stroke();
 
       ctx.fillStyle = '#ecfdf5';
-      ctx.font = 'bold 14px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(this.level.stageBannerText, bx + bw / 2, by + 25);
+      ctx.fillText(this.level.stageBannerText, bx + bw / 2, by + 25, bw - 28);
       ctx.restore();
     }
 
@@ -977,17 +1176,17 @@
       ctx.fillStyle = COLORS.amberLight;
       ctx.font = 'bold 13px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('LEVEL 2 GUIDE // TWIN MOTOR BALANCING & OVERLOAD CHALLENGE', bx + 20, by + 26);
+      ctx.fillText('LEVEL 2 GUIDE // MOTOR COOLING & RECOVERY SYSTEM (5 TASKS)', bx + 20, by + 26);
 
       ctx.fillStyle = P.textLight;
       ctx.font = '14px "Segoe UI", Arial, sans-serif';
       ctx.fillText(
-        `1. Balance Motor A (A / D) and Motor B (← / →) within ${this.level.maxCombinedVoltage} V total; exceeding a motor's safe voltage heats it rapidly.`,
+        `1. Balance Motor A (A / D) and Motor B (← / →) within ${this.level.maxCombinedVoltage} V total; toggle individual fans (Q / E) using Cooling Energy.`,
         bx + 20,
         by + 52
       );
       ctx.fillText(
-        `2. Restore safe range to cool down, or trigger COOL VENT (Q / E or button) to prevent critical overload (≥${this.level.cfg.THERMAL.CRITICAL_TEMP_C}°C) for bonus points.`,
+        '2. Recover overheating motors back to safe temperature (<65°C) for Recovery Bonuses, or trigger Emergency Cooling [SPACE] (cooldowned).',
         bx + 20,
         by + 74
       );

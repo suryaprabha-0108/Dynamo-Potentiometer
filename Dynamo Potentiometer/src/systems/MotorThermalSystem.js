@@ -19,6 +19,10 @@
         A: this._createMotorState(),
         B: this._createMotorState(),
       };
+      this.coolingEnergy = this.cfg.COOLING_ENERGY_MAX ?? 100;
+      this.emergencyActive = false;
+      this.emergencyTimer = 0;
+      this.emergencyCooldown = 0;
       this.stageHadOverheat = false;
       this.stageHadCritical = false;
     }
@@ -29,11 +33,14 @@
         status: 'normal', // 'normal' | 'warning' | 'critical'
         heatDeltaPerSec: 0,
         coolingActive: false,
+        fanActive: false,
+        fanAngle: 0,
         coolingTimer: 0,
         cooldownTimer: 0,
         isOverVoltage: false,
         isOverheating: false,
         isCritical: false,
+        needsRecoveryFrom: null, // 'warning' | 'critical' | null
         safeMaxVoltage: 100,
         penaltyCarry: 0,
       };
@@ -42,6 +49,10 @@
     reset() {
       this.motors.A = this._createMotorState();
       this.motors.B = this._createMotorState();
+      this.coolingEnergy = this.cfg.COOLING_ENERGY_MAX ?? 100;
+      this.emergencyActive = false;
+      this.emergencyTimer = 0;
+      this.emergencyCooldown = 0;
       this.stageHadOverheat = false;
       this.stageHadCritical = false;
     }
@@ -52,34 +63,126 @@
     }
 
     /**
-     * Activate independent cryo cooling vent on Motor A or Motor B.
+     * Toggle individual motor cooling fan ON/OFF (consumes cooling energy while ON).
      * @param {'A'|'B'} which
-     * @returns {boolean} True if vent triggered
+     * @returns {{ changed: boolean, active: boolean, lowEnergyBlocked: boolean }}
      */
-    triggerCooling(which) {
+    toggleCooling(which) {
       const m = this.motors[which];
-      if (!m || m.cooldownTimer > 0 || m.coolingActive) return false;
+      if (!m) return { changed: false, active: false, lowEnergyBlocked: false };
+
+      if (m.fanActive) {
+        m.fanActive = false;
+        m.coolingActive = this.emergencyActive;
+        return { changed: true, active: false, lowEnergyBlocked: false };
+      }
+
+      const minEnergy = this.cfg.MIN_ENERGY_TO_ACTIVATE ?? 5;
+      if (this.coolingEnergy < minEnergy) {
+        return { changed: false, active: false, lowEnergyBlocked: true };
+      }
+
+      m.fanActive = true;
       m.coolingActive = true;
-      m.coolingTimer = this.cfg.COOLING_DURATION_SEC;
-      m.cooldownTimer = this.cfg.COOLING_COOLDOWN_SEC;
-      return true;
+      return { changed: true, active: true, lowEnergyBlocked: false };
     }
 
     /**
-     * Update both motors' temperatures for frame `dt`.
+     * Activate individual cooling on Motor A or B if currently off.
+     * @param {'A'|'B'} which
+     * @returns {boolean} True if fan turned on
+     */
+    triggerCooling(which) {
+      const m = this.motors[which];
+      if (!m || m.fanActive) return false;
+      return this.toggleCooling(which).changed;
+    }
+
+    /**
+     * Trigger Emergency Cryo Cooling across both motors (guarded by cooldown timer).
+     * @returns {boolean} True if emergency cooling activated
+     */
+    triggerEmergencyCooling() {
+      if (this.emergencyActive || this.emergencyCooldown > 0) return false;
+      this.emergencyActive = true;
+      this.emergencyTimer = this.cfg.EMERGENCY_DURATION_SEC ?? 2.2;
+      this.emergencyCooldown = this.cfg.EMERGENCY_COOLDOWN_SEC ?? 7.0;
+      this.motors.A.coolingActive = true;
+      this.motors.B.coolingActive = true;
+      return true;
+    }
+
+    /** Advance cooling fan visual rotation smoothly even while paused or idle. */
+    updateVisuals(dt) {
+      ['A', 'B'].forEach((which) => {
+        const m = this.motors[which];
+        const isSpinningFast = m.fanActive || this.emergencyActive;
+        const speed = this.emergencyActive ? 22 : m.fanActive ? 15 : 1.2;
+        m.fanAngle = (m.fanAngle + speed * dt) % (Math.PI * 2);
+        if (!isSpinningFast && !m.fanActive && !this.emergencyActive) {
+          m.coolingActive = false;
+        }
+      });
+    }
+
+    /**
+     * Update both motors' temperatures, cooling energy, emergency timers, and recovery events.
      * @param {number} dt
      * @param {{ voltageA: number, voltageB: number, stage: Object, tolerance: number }} params
      */
     update(dt, { voltageA, voltageB, stage, tolerance }) {
+      const maxEnergy = this.cfg.COOLING_ENERGY_MAX ?? 100;
+      const drainRate = this.cfg.COOLING_ENERGY_DRAIN_PER_SEC ?? 14;
+      const rechargeRate = this.cfg.COOLING_ENERGY_RECHARGE_PER_SEC ?? 11;
+
+      let emergencyFinished = false;
+      if (this.emergencyActive) {
+        this.emergencyTimer = Math.max(0, this.emergencyTimer - dt);
+        if (this.emergencyTimer === 0) {
+          this.emergencyActive = false;
+          emergencyFinished = true;
+        }
+      }
+      if (this.emergencyCooldown > 0) {
+        this.emergencyCooldown = Math.max(0, this.emergencyCooldown - dt);
+      }
+
+      // Cooling Energy drain/recharge for individual motor fans
+      const activeFans = (this.motors.A.fanActive ? 1 : 0) + (this.motors.B.fanActive ? 1 : 0);
+      let deactivatedByEnergy = false;
+      if (activeFans > 0) {
+        this.coolingEnergy = Math.max(0, this.coolingEnergy - activeFans * drainRate * dt);
+        if (this.coolingEnergy <= 0) {
+          this.motors.A.fanActive = false;
+          this.motors.B.fanActive = false;
+          deactivatedByEnergy = true;
+        }
+      } else {
+        this.coolingEnergy = Math.min(maxEnergy, this.coolingEnergy + rechargeRate * dt);
+      }
+
+      this.motors.A.coolingActive = this.motors.A.fanActive || this.emergencyActive;
+      this.motors.B.coolingActive = this.motors.B.fanActive || this.emergencyActive;
+
       const resA = this._updateMotor('A', voltageA, stage.targetA, tolerance, stage, dt);
       const resB = this._updateMotor('B', voltageB, stage.targetB, tolerance, stage, dt);
 
       const penaltyPoints = resA.penaltyPoints + resB.penaltyPoints;
+      const recoveryBonus = resA.recoveryBonus + resB.recoveryBonus;
+      const recoveredMotors = [];
+      if (resA.recovered) recoveredMotors.push('A');
+      if (resB.recovered) recoveredMotors.push('B');
+
       return {
         newlyWarning: resA.newlyWarning || resB.newlyWarning,
         newlyCritical: resA.newlyCritical || resB.newlyCritical,
         newlyCriticalMotor: resA.newlyCritical ? 'A' : resB.newlyCritical ? 'B' : null,
+        deactivatedSound: deactivatedByEnergy || emergencyFinished,
+        deactivatedByEnergy,
+        emergencyFinished,
         penaltyPoints,
+        recoveryBonus,
+        recoveredMotors,
       };
     }
 
@@ -88,17 +191,6 @@
       const prevStatus = m.status;
       const safeMax = Math.min(100, target + tolerance);
       m.safeMaxVoltage = safeMax;
-
-      // Cooling vent & cooldown timers
-      if (m.coolingActive) {
-        m.coolingTimer = Math.max(0, m.coolingTimer - dt);
-        if (m.coolingTimer === 0) {
-          m.coolingActive = false;
-        }
-      }
-      if (m.cooldownTimer > 0) {
-        m.cooldownTimer = Math.max(0, m.cooldownTimer - dt);
-      }
 
       const excessVolts = Math.max(0, voltage - safeMax);
       const heatRate = stage.heatRate ?? 1.0;
@@ -109,10 +201,8 @@
 
       let ratePerSec = 0;
       if (excessVolts > 0) {
-        // Above safe target range: heat accumulates proportional to over-voltage and task intensity
         ratePerSec = excessVolts * heatRate * 0.55 + ambientHeat;
       } else {
-        // Inside safe voltage range: gradually cools toward baseline equilibrium
         const equilibrium = this.cfg.AMBIENT_TEMP_C + ambientHeat * 5;
         if (m.tempC > equilibrium) {
           ratePerSec = -Math.max(1.8, coolRate - ambientHeat * 0.5);
@@ -121,8 +211,11 @@
         }
       }
 
-      if (m.coolingActive) {
-        ratePerSec -= this.cfg.COOLING_POWER_PER_SEC;
+      if (m.fanActive) {
+        ratePerSec -= this.cfg.INDIVIDUAL_COOL_POWER_PER_SEC ?? 18;
+      }
+      if (this.emergencyActive) {
+        ratePerSec -= this.cfg.EMERGENCY_COOL_POWER_PER_SEC ?? 30;
       }
 
       m.heatDeltaPerSec = ratePerSec;
@@ -131,22 +224,37 @@
         Math.min(this.cfg.MAX_TEMP_C, m.tempC + ratePerSec * dt)
       );
 
-      // Evaluate warning & critical states
       if (m.tempC >= this.cfg.CRITICAL_TEMP_C) {
         m.status = 'critical';
         m.isOverheating = true;
         m.isCritical = true;
+        m.needsRecoveryFrom = 'critical';
         this.stageHadOverheat = true;
         this.stageHadCritical = true;
       } else if (m.tempC >= this.cfg.WARNING_TEMP_C) {
         m.status = 'warning';
         m.isOverheating = true;
         m.isCritical = false;
+        if (m.needsRecoveryFrom !== 'critical') {
+          m.needsRecoveryFrom = 'warning';
+        }
         this.stageHadOverheat = true;
       } else {
         m.status = 'normal';
         m.isOverheating = false;
         m.isCritical = false;
+      }
+
+      let recovered = false;
+      let recoveryBonus = 0;
+      const safeThreshold = this.cfg.RECOVERY_SAFE_THRESHOLD_C ?? 65;
+      if (m.needsRecoveryFrom && m.tempC <= safeThreshold) {
+        recovered = true;
+        recoveryBonus =
+          m.needsRecoveryFrom === 'critical'
+            ? (this.cfg.CRITICAL_RECOVERY_BONUS ?? 90)
+            : (this.cfg.TEMP_RECOVERY_BONUS ?? 60);
+        m.needsRecoveryFrom = null;
       }
 
       const newlyWarning = prevStatus === 'normal' && m.status === 'warning';
@@ -167,25 +275,37 @@
         m.penaltyCarry = 0;
       }
 
-      return { newlyWarning, newlyCritical, penaltyPoints };
+      return { newlyWarning, newlyCritical, penaltyPoints, recovered, recoveryBonus };
     }
 
     getSnapshot() {
       const a = this.motors.A;
       const b = this.motors.B;
+      const maxEnergy = this.cfg.COOLING_ENERGY_MAX ?? 100;
+      const lowThreshold = this.cfg.COOLING_ENERGY_LOW_THRESHOLD ?? 25;
+      const minActivate = this.cfg.MIN_ENERGY_TO_ACTIVATE ?? 5;
+      const energyPct = Math.round((this.coolingEnergy / maxEnergy) * 100);
+      const lowCoolingEnergy = energyPct < lowThreshold;
+
       return {
         A: {
           ...a,
           tempRounded: Math.round(a.tempC),
           ratio: Math.max(0, Math.min(1, (a.tempC - this.cfg.MIN_TEMP_C) / (this.cfg.MAX_TEMP_C - this.cfg.MIN_TEMP_C))),
-          coolReady: a.cooldownTimer <= 0 && !a.coolingActive,
+          coolReady: a.fanActive || energyPct >= minActivate,
         },
         B: {
           ...b,
           tempRounded: Math.round(b.tempC),
           ratio: Math.max(0, Math.min(1, (b.tempC - this.cfg.MIN_TEMP_C) / (this.cfg.MAX_TEMP_C - this.cfg.MIN_TEMP_C))),
-          coolReady: b.cooldownTimer <= 0 && !b.coolingActive,
+          coolReady: b.fanActive || energyPct >= minActivate,
         },
+        coolingEnergy: energyPct,
+        lowCoolingEnergy,
+        emergencyActive: this.emergencyActive,
+        emergencyTimer: this.emergencyTimer,
+        emergencyCooldown: this.emergencyCooldown,
+        emergencyReady: !this.emergencyActive && this.emergencyCooldown <= 0,
         anyWarning: a.isOverheating || b.isOverheating,
         anyCritical: a.isCritical || b.isCritical,
         stageHadOverheat: this.stageHadOverheat,
