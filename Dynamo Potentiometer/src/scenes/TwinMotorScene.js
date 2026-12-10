@@ -187,6 +187,12 @@
         }
       }
 
+      this.backdropRenderer.setChallengeState({
+        isFinalChallenge: this.twinLevel.isFinalChallenge,
+        hasAlert:
+          Boolean(this.twinLevel.thermalState?.anyCritical) ||
+          Boolean(this.twinLevel.syncFailureState?.isCriticallyUnstable),
+      });
       this.backdropRenderer.update(dt);
       this.twinRenderer.update(dt);
       this.twinLevel.update(dt, { paused });

@@ -353,29 +353,45 @@
           : sync.syncStatus === 'drifting'
             ? COLORS.amber
             : COLORS.red;
-      this._drawCardShell(ctx, 272, 16, 528, 58, syncColor);
+      // 2. Twin-Motor Challenge Progress Card (Standard 1-5 or Final Challenge 1-5 + Timer)
+      const isFinal = Boolean(this.level.isFinalChallenge);
+      const cardBorder = isFinal
+        ? this.level.isLowTimeWarning()
+          ? COLORS.red
+          : COLORS.cyan
+        : syncColor;
+      this._drawCardShell(ctx, 272, 16, 528, 58, cardBorder);
 
-      const completed = this.level.getCompletedCount();
-      const total = this.level.stages.length;
-      const activeNum = Math.min(total, this.level.stageIndex + 1);
+      const completed = isFinal ? this.level.getFinalCompletedCount() : this.level.getCompletedCount();
+      const activeStages = isFinal ? this.level.finalStages : this.level.stages;
+      const total = activeStages.length;
+      const currentIdx = isFinal ? this.level.finalStageIndex : this.level.stageIndex;
+      const activeNum = Math.min(total, currentIdx + 1);
 
-      ctx.fillStyle = P.textMuted;
+      ctx.fillStyle = isFinal ? COLORS.cyan : P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`BALANCING TASK ${activeNum}/${total} (${completed}/${total} DONE)`, 288, 34);
-
-      const busWarning = Boolean(this.level.limitClamped) || sync.atCombinedLimit;
-      ctx.fillStyle = busWarning
-        ? COLORS.redLight
-        : sync.combinedVoltage >= sync.maxCombinedVoltage - 10
-          ? COLORS.amberLight
-          : COLORS.cyan;
-      ctx.textAlign = 'right';
       ctx.fillText(
-        `COMBINED BUS: ${sync.combinedVoltage}/${sync.maxCombinedVoltage} V MAX`,
-        784,
+        isFinal
+          ? `FINAL CHALLENGE ${activeNum}/${total} (${completed}/${total} DONE)`
+          : `BALANCING TASK ${activeNum}/${total} (${completed}/${total} DONE)`,
+        288,
         34
       );
+
+      const busWarning = Boolean(this.level.limitClamped) || sync.atCombinedLimit;
+      const rightLabel = isFinal
+        ? `TIME: ${Math.ceil(this.level.finalTimeRemaining)}s  •  BUS: ${sync.combinedVoltage}/${sync.maxCombinedVoltage}V`
+        : `COMBINED BUS: ${sync.combinedVoltage}/${sync.maxCombinedVoltage} V MAX`;
+      ctx.fillStyle = isFinal && this.level.isLowTimeWarning()
+        ? COLORS.redLight
+        : busWarning
+          ? COLORS.redLight
+          : sync.combinedVoltage >= sync.maxCombinedVoltage - 10
+            ? COLORS.amberLight
+            : COLORS.cyan;
+      ctx.textAlign = 'right';
+      ctx.fillText(rightLabel, 784, 34);
 
       const segGap = 10;
       const segW = Math.floor((496 - (total - 1) * segGap) / total);
@@ -383,9 +399,11 @@
         const sx = 288 + i * (segW + segGap);
         const sy = 45;
         const isDone = i < completed;
-        const isCurrent = i === this.level.stageIndex && this.level.status !== 'completed';
+        const isCurrent = i === currentIdx && this.level.status !== 'completed';
         ctx.fillStyle = isDone
-          ? COLORS.green
+          ? isFinal
+            ? COLORS.cyan
+            : COLORS.green
           : isCurrent
             ? sync.bothBalanced
               ? COLORS.greenSoft
@@ -394,29 +412,48 @@
         this._roundRect(ctx, sx, sy, segW, 14, 4);
         ctx.fill();
         if (isCurrent) {
-          ctx.strokeStyle = syncColor;
+          ctx.strokeStyle = cardBorder;
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
       }
 
-      // 3. Real-Time Synchronization, Speed & Thermal Status Card
+      // 3. Real-Time Voltage / Temp / Sync Warning Card
       const thermal = this.level.thermalState || this.level.thermalSystem.getSnapshot();
       const syncFail = this.level.syncFailureState || this.level.syncFailureSystem.getSnapshot();
+      const voltWarn = !sync.bothBalanced || busWarning;
+      const tempWarn = Boolean(thermal.anyWarning || thermal.anyCritical);
+      const syncWarn = Boolean(syncFail.isCriticallyUnstable || syncFail.phase === 'active' || syncFail.phase === 'warning');
       const statusBorderCol = thermal.anyCritical || syncFail.isCriticallyUnstable
         ? COLORS.red
-        : thermal.anyWarning || syncFail.phase === 'active' || syncFail.phase === 'warning'
+        : tempWarn || syncWarn
           ? COLORS.amber
           : syncColor;
       this._drawCardShell(ctx, 816, 16, 220, 58, statusBorderCol);
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(
-        thermal.anyWarning ? 'THERMAL / SYNC' : syncFail.phase === 'active' ? 'SPEED SYNC ALERT' : 'SYNC STATUS',
-        832,
-        35
-      );
+      ctx.fillText(isFinal ? 'FINAL MONITOR' : 'STATION STATUS', 832, 35);
+
+      // Dedicated V (Voltage), T (Temp), S (Sync) compact warning chips
+      const chips = [
+        { k: 'V', x: 966, bad: busWarning, warn: voltWarn },
+        { k: 'T', x: 988, bad: Boolean(thermal.anyCritical), warn: tempWarn },
+        { k: 'S', x: 1010, bad: Boolean(syncFail.isCriticallyUnstable), warn: syncWarn },
+      ];
+      chips.forEach((chip) => {
+        ctx.fillStyle = chip.bad ? COLORS.redSoft : chip.warn ? COLORS.amberSoft : COLORS.greenSoft;
+        this._roundRect(ctx, chip.x - 8, 22, 18, 16, 4);
+        ctx.fill();
+        ctx.strokeStyle = chip.bad ? COLORS.red : chip.warn ? COLORS.amber : COLORS.green;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = chip.bad ? COLORS.redLight : chip.warn ? COLORS.amberLight : COLORS.greenLight;
+        ctx.font = 'bold 10px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(chip.k, chip.x + 1, 33);
+      });
+      ctx.textAlign = 'left';
 
       ctx.fillStyle = thermal.anyCritical || syncFail.isCriticallyUnstable
         ? COLORS.redLight
@@ -952,15 +989,22 @@
       ctx.fillStyle = borderCol;
       ctx.fillRect(x + 24, y + 2, w - 48, 3);
 
-      ctx.fillStyle = P.textLight;
+      ctx.fillStyle = this.level.isFinalChallenge ? COLORS.cyan : P.textLight;
       ctx.font = 'bold 16px "Segoe UI", Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('MOTOR SYNCHRONIZATION', x + w / 2, y + 26);
+      ctx.fillText(
+        this.level.isFinalChallenge ? 'FINAL TWIN CHALLENGE' : 'MOTOR SYNCHRONIZATION',
+        x + w / 2,
+        y + 26
+      );
 
       ctx.fillStyle = P.textMuted;
       ctx.font = '11px Consolas, monospace';
+      const curNum = this.level.isFinalChallenge ? this.level.finalStageIndex + 1 : this.level.stageIndex + 1;
+      const curTot = this.level.isFinalChallenge ? this.level.finalStages.length : this.level.stages.length;
+      const phasePrefix = this.level.isFinalChallenge ? 'FINAL' : 'TASK';
       ctx.fillText(
-        `TASK ${this.level.stageIndex + 1}/${this.level.stages.length}: ${stage.label.toUpperCase()} (±${sync.tolerance}V)`,
+        `${phasePrefix} ${curNum}/${curTot}: ${stage.label.toUpperCase()} (±${sync.tolerance}V)`,
         x + w / 2,
         y + 43
       );

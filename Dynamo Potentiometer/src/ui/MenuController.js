@@ -151,21 +151,39 @@
       }
 
       if (this.els.hudChallengeProgress) {
-        this.els.hudChallengeProgress.textContent =
-          `${telemetry.stageNumber ?? 1}/${telemetry.totalStages ?? 5}`;
-        this.els.hudChallengeProgress.parentElement?.classList.remove('hud-pill--master');
-        const prefixNode = this.els.hudChallengeProgress.previousSibling;
-        if (prefixNode && prefixNode.nodeType === 3) {
-          prefixNode.textContent = 'TASK ';
+        if (telemetry.isFinalChallenge) {
+          this.els.hudChallengeProgress.textContent =
+            `${telemetry.finalStageNumber ?? 1}/${telemetry.finalTotalStages ?? 5}`;
+          this.els.hudChallengeProgress.parentElement?.classList.add('hud-pill--master');
+          const prefixNode = this.els.hudChallengeProgress.previousSibling;
+          if (prefixNode && prefixNode.nodeType === 3) {
+            prefixNode.textContent = 'FINAL ';
+          }
+        } else {
+          this.els.hudChallengeProgress.textContent =
+            `${telemetry.stageNumber ?? 1}/${telemetry.totalStages ?? 5}`;
+          this.els.hudChallengeProgress.parentElement?.classList.remove('hud-pill--master');
+          const prefixNode = this.els.hudChallengeProgress.previousSibling;
+          if (prefixNode && prefixNode.nodeType === 3) {
+            prefixNode.textContent = 'TASK ';
+          }
         }
       }
 
       if (this.els.hudTimer) {
-        const combined = telemetry.combinedVoltage ?? telemetry.voltageA + telemetry.voltageB;
-        const maxCombined = telemetry.maxCombinedVoltage ?? 140;
-        const atLimit = Boolean(telemetry.limitClamped || telemetry.sync?.atCombinedLimit);
-        this.els.hudTimer.textContent = `BUS ${combined}/${maxCombined}V`;
-        this.els.hudTimer.classList.toggle('hud-timer--warning', atLimit);
+        if (telemetry.isFinalChallenge) {
+          const secs = Math.max(0, Number(telemetry.finalTimeRemaining ?? 75));
+          const mins = Math.floor(secs / 60);
+          const rem = secs % 60;
+          this.els.hudTimer.textContent = `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+          this.els.hudTimer.classList.toggle('hud-timer--warning', Boolean(telemetry.lowTimeWarning));
+        } else {
+          const combined = telemetry.combinedVoltage ?? telemetry.voltageA + telemetry.voltageB;
+          const maxCombined = telemetry.maxCombinedVoltage ?? 140;
+          const atLimit = Boolean(telemetry.limitClamped || telemetry.sync?.atCombinedLimit);
+          this.els.hudTimer.textContent = `BUS ${combined}/${maxCombined}V`;
+          this.els.hudTimer.classList.toggle('hud-timer--warning', atLimit);
+        }
       }
 
       if (this.els.hudSurgePill && this.els.hudSurgeText) {
@@ -294,9 +312,11 @@
       const unlockedIds = this.storage.getUnlockedLevels();
       const totalLevels = DynamoGame.LEVELS_CONFIG.length;
       if (this.els.overviewUnlocked) {
-        this.els.overviewUnlocked.textContent = unlockedIds.includes(2)
-          ? 'Level 1 & Level 2 Ready'
-          : 'Level 1 — Training Station';
+        this.els.overviewUnlocked.textContent = unlockedIds.includes(3)
+          ? 'Levels 1–3 Ready'
+          : unlockedIds.includes(2)
+            ? 'Level 1 & Level 2 Ready'
+            : 'Level 1 — Training Station';
       }
       if (this.els.overviewLocked) {
         const remaining = Math.max(0, totalLevels - unlockedIds.length);
@@ -304,7 +324,7 @@
           remaining > 0 ? `${remaining} Sectors Offline` : 'All Sectors Unlocked';
       }
       if (this.els.menuUnlockedFooter) {
-        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 8 READY`;
+        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 14 READY`;
       }
     }
   }

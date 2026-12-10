@@ -156,6 +156,14 @@
         this._triggerLockedFeedback(level, cardEl);
         return;
       }
+      if (level.id >= 3) {
+        if (this.els.feedbackBanner) {
+          this.els.feedbackBanner.textContent =
+            `${level.code} (${level.name}) is UNLOCKED! Sector turbine controls open in the upcoming phase.`;
+          this.els.feedbackBanner.classList.remove('level-feedback--alert');
+        }
+        return;
+      }
       this.state.startLevel(level.id);
     }
 
@@ -169,7 +177,9 @@
         this.els.feedbackBanner.textContent =
           level.id === 2
             ? `${level.code} (${level.name}) is locked! Complete Level 1 (Training Station) and its Final Master Challenge to unlock.`
-            : `${level.code} (${level.name}) is currently locked. Complete prior sectors to unlock.`;
+            : level.id === 3
+              ? `${level.code} (${level.name}) is locked! Complete Level 2 (Twin Motor Challenge) and its Final Twin Challenge to unlock.`
+              : `${level.code} (${level.name}) is currently locked. Complete prior sectors to unlock.`;
         this.els.feedbackBanner.classList.add('level-feedback--alert');
         if (this._feedbackTimer) {
           clearTimeout(this._feedbackTimer);

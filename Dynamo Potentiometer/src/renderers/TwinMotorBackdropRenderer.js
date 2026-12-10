@@ -13,11 +13,19 @@
     constructor() {
       this.time = 0;
       this.fanAngle = 0;
+      this.isFinalChallenge = false;
+      this.hasAlert = false;
+    }
+
+    setChallengeState({ isFinalChallenge = false, hasAlert = false } = {}) {
+      this.isFinalChallenge = Boolean(isFinalChallenge);
+      this.hasAlert = Boolean(hasAlert);
     }
 
     update(dt) {
       this.time += dt;
-      this.fanAngle = (this.fanAngle + 2.6 * dt) % (Math.PI * 2);
+      const fanSpeed = this.isFinalChallenge ? 5.8 : 2.6;
+      this.fanAngle = (this.fanAngle + fanSpeed * dt) % (Math.PI * 2);
     }
 
     render(ctx) {
@@ -186,13 +194,39 @@
       ctx.lineTo(W - 190, 128);
       ctx.stroke();
 
-      const pulse = 0.5 + 0.5 * Math.sin(this.time * 4.5);
-      ctx.strokeStyle = `rgba(245, 158, 11, ${0.35 + pulse * 0.35})`;
-      ctx.lineWidth = 2.5;
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * (this.isFinalChallenge ? 9.5 : 4.5));
+      ctx.strokeStyle = this.isFinalChallenge
+        ? `rgba(34, 211, 238, ${0.55 + pulse * 0.4})`
+        : `rgba(245, 158, 11, ${0.35 + pulse * 0.35})`;
+      ctx.lineWidth = this.isFinalChallenge ? 4 : 2.5;
       ctx.setLineDash([14, 18]);
-      ctx.lineDashOffset = -this.time * 80;
+      ctx.lineDashOffset = -this.time * (this.isFinalChallenge ? 150 : 80);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Dramatic Final Challenge plasma core & rising electric arcs
+      if (this.isFinalChallenge) {
+        const arcGlow = ctx.createRadialGradient(cx, cy, 10, cx, cy, 150);
+        arcGlow.addColorStop(0, this.hasAlert ? 'rgba(239, 68, 68, 0.36)' : 'rgba(34, 211, 238, 0.32)');
+        arcGlow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+        ctx.fillStyle = arcGlow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 150, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (let a = 0; a < 3; a++) {
+          const offset = (this.time * 90 + a * 70) % 210;
+          const ay = 390 - offset;
+          ctx.strokeStyle = a % 2 === 0 ? 'rgba(56, 189, 248, 0.6)' : 'rgba(245, 158, 11, 0.55)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx - 95, ay);
+          ctx.lineTo(cx - 45, ay - 8 + Math.sin(this.time * 12 + a) * 6);
+          ctx.lineTo(cx + 45, ay + 8 + Math.cos(this.time * 11 + a) * 6);
+          ctx.lineTo(cx + 95, ay);
+          ctx.stroke();
+        }
+      }
     }
 
     _drawSteelDeckAndConduits(ctx, W, H) {

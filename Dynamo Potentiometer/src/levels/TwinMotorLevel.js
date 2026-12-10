@@ -20,6 +20,7 @@
       this.storage = storage || new DynamoGame.StorageManager();
       this.audio = audio || new DynamoGame.AudioManager();
       this.cfg = DynamoGame.CONFIG.TWIN_MOTOR_LEVEL;
+      this.finalCfg = this.cfg.FINAL_CHALLENGE;
 
       this.calibrationSystem = new DynamoGame.VoltageCalibrationSystem({
         totalVoltage: this.cfg.MAX_VOLTAGE,
@@ -41,6 +42,12 @@
 
       this.stages = this.cfg.STAGES;
       this.stageIndex = 0;
+      this.finalStages = this.finalCfg.STAGES;
+      this.finalStageIndex = 0;
+      this.isFinalChallenge = false;
+      this.finalTimeRemaining = this.finalCfg.TIME_LIMIT_SEC;
+      this._lastReportedFinalSec = Math.ceil(this.finalTimeRemaining);
+      this.timeBonus = 0;
 
       this.score = 0;
       this.bestScore = this.storage.getBestScore(2);
@@ -49,7 +56,7 @@
       this.visualSyncPct = 50;
       this.introOpen = true;
       this.tutorialVisible = true;
-      this.status = 'intro'; // 'intro' | 'playing' | 'completed'
+      this.status = 'intro'; // 'intro' | 'playing' | 'completed' | 'timedOut'
 
       this.stageBannerTimer = 0;
       this.stageBannerText = '';
@@ -91,15 +98,33 @@
     }
 
     getCurrentStage() {
+      if (this.isFinalChallenge) {
+        return this.finalStages[Math.min(this.finalStageIndex, this.finalStages.length - 1)];
+      }
       return this.stages[Math.min(this.stageIndex, this.stages.length - 1)];
     }
 
     getCompletedCount() {
-      return this.status === 'completed' ? this.stages.length : this.stageIndex;
+      return this.isFinalChallenge || this.status === 'completed'
+        ? this.stages.length
+        : this.stageIndex;
+    }
+
+    getFinalCompletedCount() {
+      if (!this.isFinalChallenge) return 0;
+      return this.status === 'completed' ? this.finalStages.length : this.finalStageIndex;
     }
 
     getHoldProgress() {
-      return Math.min(1, this.holdElapsed / this.cfg.HOLD_DURATION_SEC);
+      const dur = this.isFinalChallenge ? this.finalCfg.HOLD_DURATION_SEC : this.cfg.HOLD_DURATION_SEC;
+      return Math.min(1, this.holdElapsed / dur);
+    }
+
+    isLowTimeWarning() {
+      return (
+        this.isFinalChallenge &&
+        this.finalTimeRemaining <= this.finalCfg.LOW_TIME_WARNING_SEC
+      );
     }
 
     getCurrentTolerance() {
@@ -301,6 +326,12 @@
         recoveryBonusTotal: this.recoveryBonusTotal,
         syncRecoveriesCount: this.syncRecoveriesCount,
         syncFailuresCount: this.syncFailuresCount,
+        isFinalChallenge: this.isFinalChallenge,
+        finalStageNumber: Math.min(this.finalStages.length, this.finalStageIndex + 1),
+        finalCompletedCount: this.getFinalCompletedCount(),
+        finalTotalStages: this.finalStages.length,
+        finalTimeRemaining: Math.ceil(this.finalTimeRemaining),
+        lowTimeWarning: this.isLowTimeWarning(),
         score: this.score,
         bestScore: this.bestScore,
         stageNumber: Math.min(this.stages.length, this.stageIndex + 1),
@@ -405,6 +436,20 @@
       this._overloadAlarmCooldown = Math.max(0, this._overloadAlarmCooldown - dt);
       this._syncAlarmCooldown = Math.max(0, this._syncAlarmCooldown - dt);
 
+      let finalTimeTick = false;
+      if (this.isFinalChallenge) {
+        this.finalTimeRemaining = Math.max(0, this.finalTimeRemaining - dt);
+        const ceilSec = Math.ceil(this.finalTimeRemaining);
+        if (ceilSec !== this._lastReportedFinalSec) {
+          this._lastReportedFinalSec = ceilSec;
+          finalTimeTick = true;
+        }
+        if (this.finalTimeRemaining <= 0) {
+          this._handleFinalTimeout();
+          return;
+        }
+      }
+
       const prevSnap = this.thermalState || this.thermalSystem.getSnapshot();
       const prevSyncSnap = this.syncFailureState || this.syncFailureSystem.getSnapshot();
 
@@ -505,7 +550,8 @@
         thermalRes.penaltyPoints > 0 ||
         thermalRes.recoveryBonus > 0 ||
         syncEv.penaltyPoints > 0 ||
-        syncEv.recoveryBonus > 0
+        syncEv.recoveryBonus > 0 ||
+        finalTimeTick
       ) {
         this.eventBus.emit('twinMotor:telemetryUpdated', this.getTelemetrySnapshot());
       }
@@ -515,9 +561,13 @@
         this.syncFailureState.isSpeedBalanced &&
         !this.syncFailureState.isCriticallyUnstable;
 
+      const holdDur = this.isFinalChallenge
+        ? this.finalCfg.HOLD_DURATION_SEC
+        : this.cfg.HOLD_DURATION_SEC;
+
       if (this.syncState.bothBalanced && !this.thermalState.anyCritical && speedOkToLock) {
         this.holdElapsed += dt;
-        if (this.holdElapsed >= this.cfg.HOLD_DURATION_SEC) {
+        if (this.holdElapsed >= holdDur) {
           this._completeStage();
         }
       } else {
@@ -525,15 +575,65 @@
       }
     }
 
+    _handleFinalTimeout() {
+      this.status = 'timedOut';
+      this.audio.playSurgeFailTone();
+      const avgSync = Math.round(
+        this.phaseSamples.reduce((a, b) => a + b, 0) / Math.max(1, this.phaseSamples.length)
+      );
+      const avgAccuracy = Math.round(
+        this.accuracySamples.reduce((a, b) => a + b, 0) / Math.max(1, this.accuracySamples.length)
+      );
+      this.eventBus.emit('twinMotor:telemetryUpdated', this.getTelemetrySnapshot());
+      this.eventBus.emit('twinMotor:timedOut', {
+        score: this.score,
+        bestScore: this.bestScore,
+        isNewBest: false,
+        averageAccuracyPct: avgAccuracy,
+        averageSyncPct: avgSync,
+        completionTimeSec: Math.round(this.elapsedTime),
+        isFinalChallenge: true,
+        finalCompletedCount: this.finalStageIndex,
+        finalTotalStages: this.finalStages.length,
+        completedStages: this.stages.length,
+        totalStages: this.stages.length,
+      });
+    }
+
+    _enterFinalChallenge() {
+      this.isFinalChallenge = true;
+      this.finalStageIndex = 0;
+      this.finalTimeRemaining = this.finalCfg.TIME_LIMIT_SEC;
+      this._lastReportedFinalSec = Math.ceil(this.finalTimeRemaining);
+      this.holdElapsed = 0;
+
+      const firstFinal = this.getCurrentStage();
+      this.thermalSystem.beginNextStage();
+      this.thermalState = this.thermalSystem.getSnapshot();
+      this.syncFailureSystem.beginNextStage(firstFinal);
+      this.syncFailureState = this.syncFailureSystem.getSnapshot();
+
+      this.stageBannerText = `FINAL TWIN MOTOR CHALLENGE! ${this.finalStages.length} STAGES IN ${this.finalCfg.TIME_LIMIT_SEC}s`;
+      this.stageBannerTimer = 2.8;
+      this.audio.playMasterUnlockCue();
+      this._evaluateSync();
+    }
+
     _completeStage() {
       const tol = this.getCurrentTolerance();
       const avgErr = (this.syncState.errorA + this.syncState.errorB) / 2;
       const accuracyRatio = Math.max(0, 1 - avgErr / (tol + 1));
-      const accuracyBonus = Math.round(accuracyRatio * (this.cfg.STAGE_ACCURACY_BONUS ?? 120));
-      const syncBonus = Math.round((this.syncState.syncPct / 100) * (this.cfg.STAGE_SYNC_BONUS ?? 80));
+
+      const basePts = this.isFinalChallenge ? this.finalCfg.BASE_SCORE : (this.cfg.STAGE_BASE_SCORE ?? 200);
+      const accWeight = this.isFinalChallenge ? this.finalCfg.ACCURACY_BONUS : (this.cfg.STAGE_ACCURACY_BONUS ?? 120);
+      const syncWeight = this.isFinalChallenge ? this.finalCfg.STABILITY_BONUS : (this.cfg.STAGE_SYNC_BONUS ?? 80);
+      const safeWeight = this.isFinalChallenge ? this.finalCfg.SAFE_TEMP_BONUS : (this.cfg.STAGE_NO_OVERLOAD_BONUS ?? 100);
+
+      const accuracyBonus = Math.round(accuracyRatio * accWeight);
+      const syncBonus = Math.round((this.syncState.syncPct / 100) * syncWeight);
       const preventedOverload = !(this.thermalState && this.thermalState.stageHadCritical);
-      const overloadBonus = preventedOverload ? (this.cfg.STAGE_NO_OVERLOAD_BONUS ?? 100) : 0;
-      const awarded = (this.cfg.STAGE_BASE_SCORE ?? 200) + accuracyBonus + syncBonus + overloadBonus;
+      const overloadBonus = preventedOverload ? safeWeight : 0;
+      const awarded = basePts + accuracyBonus + syncBonus + overloadBonus;
 
       this.score += awarded;
       this.accuracyBonusTotal += accuracyBonus;
@@ -545,17 +645,42 @@
       this.accuracySamples.push(this.syncState.accuracyPct);
       this.holdElapsed = 0;
 
-      const clearedNum = this.stageIndex + 1;
-      this.stageBannerText = preventedOverload
-        ? `TASK ${clearedNum}/${this.stages.length} CLEAR (+${overloadBonus} SAFE TEMP)! +${awarded} PTS`
-        : `TASK ${clearedNum}/${this.stages.length} BALANCED (${this.syncState.accuracyPct}% ACC)! +${awarded} PTS`;
-      this.stageBannerTimer = 2.2;
-      this.audio.playRecoveryChime();
+      if (!this.isFinalChallenge) {
+        const clearedNum = this.stageIndex + 1;
+        if (this.stageIndex + 1 >= this.stages.length) {
+          this._enterFinalChallenge();
+          return;
+        }
+        this.stageBannerText = preventedOverload
+          ? `TASK ${clearedNum}/${this.stages.length} CLEAR (+${overloadBonus} SAFE TEMP)! +${awarded} PTS`
+          : `TASK ${clearedNum}/${this.stages.length} BALANCED (${this.syncState.accuracyPct}% ACC)! +${awarded} PTS`;
+        this.stageBannerTimer = 2.2;
+        this.audio.playRecoveryChime();
+        this.stageIndex += 1;
+        this.thermalSystem.beginNextStage();
+        this.thermalState = this.thermalSystem.getSnapshot();
+        this.syncFailureSystem.beginNextStage(this.getCurrentStage());
+        this.syncFailureState = this.syncFailureSystem.getSnapshot();
+        this._evaluateSync();
+        return;
+      }
 
-      if (this.stageIndex + 1 >= this.stages.length) {
+      // Final Challenge stage progression
+      const clearedFinalNum = this.finalStageIndex + 1;
+      if (this.finalStageIndex + 1 >= this.finalStages.length) {
+        const remainingBonus = Math.round(this.finalTimeRemaining) * this.finalCfg.TIME_BONUS_PER_SEC;
+        this.timeBonus += remainingBonus;
+        this.score += remainingBonus;
         this.status = 'completed';
+
         const bestRes = this.storage.saveBestScore(2, this.score);
         this.bestScore = bestRes.bestScore;
+
+        const unlockResult = this.storage.unlockLevel(3);
+        if (unlockResult.newlyUnlocked) {
+          this.eventBus.emit('progress:levelUnlocked', { levelId: 3 });
+        }
+
         const avgSync = Math.round(
           this.phaseSamples.reduce((a, b) => a + b, 0) / Math.max(1, this.phaseSamples.length)
         );
@@ -569,6 +694,9 @@
           score: this.score,
           bestScore: this.bestScore,
           isNewBest: bestRes.isNewBest,
+          level3Unlocked: true,
+          level3NewlyUnlocked: unlockResult.newlyUnlocked,
+          timeBonus: this.timeBonus,
           averageAccuracyPct: avgAccuracy,
           averageSyncPct: avgSync,
           accuracyBonusTotal: this.accuracyBonusTotal,
@@ -584,9 +712,14 @@
           completionTimeSec: Math.round(this.elapsedTime),
           completedStages: this.stages.length,
           totalStages: this.stages.length,
+          finalCompletedCount: this.finalStages.length,
+          finalTotalStages: this.finalStages.length,
         });
       } else {
-        this.stageIndex += 1;
+        this.stageBannerText = `FINAL STAGE ${clearedFinalNum}/${this.finalStages.length} LOCKED! +${awarded} PTS`;
+        this.stageBannerTimer = 2.0;
+        this.audio.playRecoveryChime();
+        this.finalStageIndex += 1;
         this.thermalSystem.beginNextStage();
         this.thermalState = this.thermalSystem.getSnapshot();
         this.syncFailureSystem.beginNextStage(this.getCurrentStage());

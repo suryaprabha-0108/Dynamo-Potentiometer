@@ -50,6 +50,10 @@
         this._show('twinComplete', summary);
       });
 
+      this.eventBus.on('twinMotor:timedOut', (summary) => {
+        this._show('twinTimedOut', summary);
+      });
+
       this.eventBus.on('training:reset', () => {
         this.hide();
       });
@@ -87,7 +91,8 @@
     _show(outcome, summary) {
       if (!this.els.modal) return;
       const isComplete = outcome === 'completed' || outcome === 'twinComplete';
-      const isTwin = outcome === 'twinComplete';
+      const isTwin = outcome === 'twinComplete' || outcome === 'twinTimedOut';
+      const isTwinWin = outcome === 'twinComplete';
 
       if (this.els.card) {
         this.els.card.classList.toggle('result-card--complete', isComplete);
@@ -96,31 +101,37 @@
       }
 
       if (this.els.eyebrow) {
-        this.els.eyebrow.textContent = isTwin
-          ? 'TWIN MOTOR BAY // ALL 5 TASKS BALANCED'
-          : isComplete
-            ? 'TRAINING STATION MASTERED'
-            : summary.isMasterChallenge
-              ? 'MASTER COUNTDOWN EXPIRED'
-              : 'TIME EXPIRED — STATION TRIPPED';
+        this.els.eyebrow.textContent = isTwinWin
+          ? 'TWIN MOTOR CHALLENGE MASTERED'
+          : outcome === 'twinTimedOut'
+            ? 'FINAL TWIN COUNTDOWN EXPIRED'
+            : isComplete
+              ? 'TRAINING STATION MASTERED'
+              : summary.isMasterChallenge
+                ? 'MASTER COUNTDOWN EXPIRED'
+                : 'TIME EXPIRED — STATION TRIPPED';
       }
 
       if (this.els.title) {
-        this.els.title.textContent = isTwin
-          ? 'Level 2 Challenge Complete!'
+        this.els.title.textContent = isTwinWin
+          ? 'Level 2 Victory!'
           : isComplete
             ? 'Level 1 Victory!'
             : 'Game Over';
       }
 
       if (this.els.subtitle) {
-        if (isTwin) {
-          const safeTasks = summary.noOverloadStages ?? summary.totalStages ?? 5;
-          const totalTasks = summary.totalStages ?? 5;
+        if (isTwinWin) {
+          const safeTasks = summary.noOverloadStages ?? 10;
+          const totalTasks = (summary.totalStages ?? 5) + (summary.finalTotalStages ?? 5);
           const recCount = (summary.recoveriesCount ?? 0) + (summary.syncRecoveriesCount ?? 0);
           const fails = summary.syncFailuresCount ?? 0;
+          const timeBonus = summary.timeBonus ?? 0;
           this.els.subtitle.textContent =
-            `All ${totalTasks} synchronization tasks completed (${summary.averageSyncPct ?? 100}% avg sync, ${safeTasks}/${totalTasks} overload-free, ${recCount} recoveries, ${fails} sync failures).`;
+            `All 5 Twin Motor tasks and 5 Final Challenge stages mastered (+${timeBonus} time bonus, ${safeTasks}/${totalTasks} overload-free, ${recCount} recoveries, ${fails} sync failures).`;
+        } else if (outcome === 'twinTimedOut') {
+          this.els.subtitle.textContent =
+            `Reached Final Twin Challenge (${summary.finalCompletedCount ?? 0}/${summary.finalTotalStages ?? 5}). Retry to stabilize all final stages and unlock Level 3!`;
         } else {
           const timeBonus = summary.timeBonus ?? 0;
           const stabBonus = summary.stabilityBonusTotal ?? 0;
@@ -138,7 +149,15 @@
       }
 
       if (this.els.unlockBanner) {
-        this.els.unlockBanner.classList.toggle('hidden', outcome !== 'completed');
+        const showUnlock = outcome === 'completed' || outcome === 'twinComplete';
+        this.els.unlockBanner.classList.toggle('hidden', !showUnlock);
+        if (showUnlock) {
+          const bannerText =
+            outcome === 'twinComplete'
+              ? 'LEVEL 3 UNLOCKED: <strong>Foggy Turbine</strong> is now available in Level Selection!'
+              : 'LEVEL 2 UNLOCKED: <strong>Twin Motor Challenge</strong> is now available in Level Selection!';
+          this.els.unlockBanner.innerHTML = `<span class="unlock-banner-icon" aria-hidden="true">&#9889;</span><span>${bannerText}</span>`;
+        }
       }
 
       if (this.els.score) {
