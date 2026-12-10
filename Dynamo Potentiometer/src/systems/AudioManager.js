@@ -288,6 +288,83 @@
       }
     }
 
+    /** Urgent warbling warning when Twin Motor speed synchronization begins drifting. */
+    playSyncWarningAlarm() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(580, now);
+        osc.frequency.setValueAtTime(840, now + 0.08);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.22);
+      } catch (_) {
+        // Ignore audio errors
+      }
+    }
+
+    /** Harsh descending alarm when a synchronization failure countdown expires. */
+    playSyncFailAlarm() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        [0, 0.14].forEach((offset) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const start = now + offset;
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(360, start);
+          osc.frequency.exponentialRampToValueAtTime(150, start + 0.12);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.exponentialRampToValueAtTime(0.09, start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.13);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.14);
+        });
+      } catch (_) {
+        // Ignore audio errors
+      }
+    }
+
+    /** Clean magnetic phase-lock chime when Emergency Synchronization engages. */
+    playEmergencySyncSound() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        [440, 660, 880].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const start = now + idx * 0.045;
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.exponentialRampToValueAtTime(0.075, start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.24);
+        });
+      } catch (_) {
+        // Ignore audio errors
+      }
+    }
+
     /** Celebratory hydroelectric victory chord fanfare on Level 1 completion. */
     playVictoryFanfare() {
       const ctx = this._ensureContext();

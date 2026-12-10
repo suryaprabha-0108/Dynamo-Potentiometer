@@ -26,6 +26,7 @@
         toleranceVolts: this.cfg.TOLERANCE_VOLTS,
       });
       this.thermalSystem = new DynamoGame.MotorThermalSystem(this.cfg);
+      this.syncFailureSystem = new DynamoGame.MotorSyncFailureSystem(this.cfg);
 
       this.reset();
     }
@@ -71,6 +72,13 @@
       this.recoveriesCount = 0;
       this.recoveryBonusTotal = 0;
       this._overloadAlarmCooldown = 0;
+
+      this.syncFailureSystem.reset(this.getCurrentStage());
+      this.syncFailureState = this.syncFailureSystem.getSnapshot();
+      this.syncRecoveriesCount = 0;
+      this.syncFailuresCount = 0;
+      this.syncRecoveryBonusTotal = 0;
+      this._syncAlarmCooldown = 0;
 
       this._evaluateSync();
     }
@@ -194,6 +202,37 @@
       return true;
     }
 
+    triggerEmergencySync() {
+      if (this.status !== 'playing') return false;
+      const res = this.syncFailureSystem.triggerEmergencySync();
+      if (!res.activated) return false;
+      if (res.bonusPoints > 0) {
+        this.score += res.bonusPoints;
+        this.syncRecoveryBonusTotal += res.bonusPoints;
+      }
+      this.audio.playEmergencySyncSound();
+      this.stageBannerText =
+        res.bonusPoints > 0
+          ? `EMERGENCY SYNC LOCKED! SPEED PHASE RESTORED (+${res.bonusPoints} PTS)`
+          : 'EMERGENCY SYNC ENGAGED — ROTOR SPEEDS STABILIZED!';
+      this.stageBannerTimer = 1.9;
+      this.syncFailureState = this.syncFailureSystem.getSnapshot();
+      this.eventBus.emit('twinMotor:telemetryUpdated', this.getTelemetrySnapshot());
+      return true;
+    }
+
+    triggerSyncFailureWarning(preferredMotor) {
+      if (this.status !== 'playing') return false;
+      const started = this.syncFailureSystem.triggerWarning(this.getCurrentStage(), preferredMotor);
+      if (!started) return false;
+      this.audio.playSyncWarningAlarm();
+      this.syncFailureState = this.syncFailureSystem.getSnapshot();
+      this.stageBannerText = this.syncFailureState.eventBannerText;
+      this.stageBannerTimer = 2.2;
+      this.eventBus.emit('twinMotor:telemetryUpdated', this.getTelemetrySnapshot());
+      return true;
+    }
+
     toggleTutorial() {
       this.tutorialVisible = !this.tutorialVisible;
     }
@@ -255,10 +294,13 @@
         tolerance: this.getCurrentTolerance(),
         sync: this.syncState,
         thermal: this.thermalState || this.thermalSystem.getSnapshot(),
+        syncFailure: this.syncFailureState || this.syncFailureSystem.getSnapshot(),
         overloadCount: this.overloadCount,
         noOverloadStages: this.noOverloadStages,
         recoveriesCount: this.recoveriesCount,
         recoveryBonusTotal: this.recoveryBonusTotal,
+        syncRecoveriesCount: this.syncRecoveriesCount,
+        syncFailuresCount: this.syncFailuresCount,
         score: this.score,
         bestScore: this.bestScore,
         stageNumber: Math.min(this.stages.length, this.stageIndex + 1),
@@ -271,13 +313,27 @@
       const st = this.getCurrentStage();
       const { motorABalanced, motorBBalanced, bothBalanced } = this.syncState;
       const thermal = this.thermalState || this.thermalSystem.getSnapshot();
+      const syncFail = this.syncFailureState || this.syncFailureSystem.getSnapshot();
 
+      if (syncFail.isCriticallyUnstable) {
+        const emergNote = syncFail.emergencyReady ? ' or press F (EMERG SYNC)' : '';
+        return `CRITICAL SYNC INSTABILITY (${syncFail.criticalCountdown.toFixed(1)}s)! Balance RPM (Δ${syncFail.speedDiffRpm})${emergNote}!`;
+      }
       if (thermal.anyCritical) {
         const hotWhich = thermal.A.isCritical ? 'A' : 'B';
         const hotTemp = thermal[hotWhich].tempRounded;
         const coolKey = hotWhich === 'A' ? 'Q' : 'E';
         const emergTip = thermal.emergencyReady ? ' or SPACE (Emergency)' : '';
         return `OVERLOAD CRITICAL ON MOTOR ${hotWhich} (${hotTemp}°C)! Lower voltage & press ${coolKey}${emergTip}!`;
+      }
+      if (syncFail.phase === 'active') {
+        const m = syncFail.affectedMotor || 'A';
+        const slip = m === 'A' ? syncFail.slipVoltsA : syncFail.slipVoltsB;
+        const dirWord = slip > 0 ? 'Lower' : 'Raise';
+        return `SYNC FAILURE ON MOTOR ${m} (Δ${syncFail.speedDiffRpm} RPM)! ${dirWord} Motor ${m} or press F [EMERG SYNC]!`;
+      }
+      if (syncFail.phase === 'warning') {
+        return `${syncFail.eventBannerText} Prepare voltage counter-trim!`;
       }
       if (thermal.lowCoolingEnergy && (thermal.A.isOverheating || thermal.B.isOverheating)) {
         return `LOW COOLING ENERGY (${thermal.coolingEnergy}%)! Restore safe voltage or use Emergency Cooling [SPACE]!`;
@@ -318,13 +374,16 @@
       this.visualVoltageB += (this.voltageB - this.visualVoltageB) * smooth;
       this.visualSyncPct += (this.syncState.syncPct - this.visualSyncPct) * (1 - Math.exp(-12 * dt));
 
-      const speedA = 1.2 + (this.voltageA / this.maxVoltage) * 5.2;
-      const speedB = 1.2 + (this.voltageB / this.maxVoltage) * 5.2;
+      const sf = this.syncFailureState || this.syncFailureSystem.getSnapshot();
+      const nominalRpm = this.cfg.SYNC_FAILURE?.NOMINAL_RPM || 1500;
+      const speedA = 3.2 * (sf.visualRpmA / nominalRpm);
+      const speedB = 3.2 * (sf.visualRpmB / nominalRpm);
       this.rotorAAngle = (this.rotorAAngle + speedA * dt) % (Math.PI * 2);
       this.rotorBAngle = (this.rotorBAngle + speedB * dt) % (Math.PI * 2);
       this.syncRingAngle =
         (this.syncRingAngle + (this.syncState.bothBalanced ? 2.4 : 0.8) * dt) % (Math.PI * 2);
       this.thermalSystem.updateVisuals(dt);
+      this.syncFailureSystem.updateVisuals(dt);
 
       if (this.stageBannerTimer > 0) {
         this.stageBannerTimer = Math.max(0, this.stageBannerTimer - dt);
@@ -338,13 +397,17 @@
 
       if (options.paused || this.status !== 'playing') {
         this.thermalState = this.thermalSystem.getSnapshot();
+        this.syncFailureState = this.syncFailureSystem.getSnapshot();
         return;
       }
 
       this.elapsedTime += dt;
       this._overloadAlarmCooldown = Math.max(0, this._overloadAlarmCooldown - dt);
+      this._syncAlarmCooldown = Math.max(0, this._syncAlarmCooldown - dt);
 
       const prevSnap = this.thermalState || this.thermalSystem.getSnapshot();
+      const prevSyncSnap = this.syncFailureState || this.syncFailureSystem.getSnapshot();
+
       const thermalRes = this.thermalSystem.update(dt, {
         voltageA: this.voltageA,
         voltageB: this.voltageB,
@@ -352,6 +415,49 @@
         tolerance: this.getCurrentTolerance(),
       });
       this.thermalState = this.thermalSystem.getSnapshot();
+
+      const syncEv = this.syncFailureSystem.update(dt, {
+        voltageA: this.voltageA,
+        voltageB: this.voltageB,
+        stage: this.getCurrentStage(),
+      });
+      this.syncFailureState = this.syncFailureSystem.getSnapshot();
+
+      if (syncEv.warningStarted) {
+        this.audio.playSyncWarningAlarm();
+        this.stageBannerText = this.syncFailureState.eventBannerText;
+        this.stageBannerTimer = 2.2;
+      } else if (syncEv.failureActivated) {
+        this.audio.playOverheatWarningBeep();
+        this.stageBannerText = `SYNC DRIFT ACTIVE ON MOTOR ${this.syncFailureState.affectedMotor}! MATCH RPM!`;
+        this.stageBannerTimer = 2.0;
+      }
+
+      if (syncEv.criticalStarted) {
+        this.audio.playSyncWarningAlarm();
+        this._syncAlarmCooldown = 1.6;
+      } else if (this.syncFailureState.isCriticallyUnstable && this._syncAlarmCooldown === 0) {
+        this.audio.playSyncWarningAlarm();
+        this._syncAlarmCooldown = 1.6;
+      }
+
+      if (syncEv.recovered) {
+        this.score += syncEv.recoveryBonus;
+        this.syncRecoveryBonusTotal += syncEv.recoveryBonus;
+        this.syncRecoveriesCount += 1;
+        this.audio.playRecoveryChime();
+        this.stageBannerText = `SYNC SPEED RECOVERED! +${syncEv.recoveryBonus} RECOVERY BONUS`;
+        this.stageBannerTimer = 2.0;
+      }
+
+      if (syncEv.failureOccurred) {
+        this.score = Math.max(0, this.score - syncEv.penaltyPoints);
+        this.totalPenaltyPoints += syncEv.penaltyPoints;
+        this.syncFailuresCount += 1;
+        this.audio.playSyncFailAlarm();
+        this.stageBannerText = `SYNCHRONIZATION FAILURE! -${syncEv.penaltyPoints} PTS`;
+        this.stageBannerTimer = 2.2;
+      }
 
       if (thermalRes.newlyCritical) {
         this.overloadCount += 1;
@@ -392,13 +498,24 @@
         prevSnap.B.coolingActive !== this.thermalState.B.coolingActive ||
         prevSnap.coolingEnergy !== this.thermalState.coolingEnergy ||
         prevSnap.emergencyActive !== this.thermalState.emergencyActive ||
+        prevSyncSnap.speedDiffRpm !== this.syncFailureState.speedDiffRpm ||
+        prevSyncSnap.syncStabilityPct !== this.syncFailureState.syncStabilityPct ||
+        prevSyncSnap.phase !== this.syncFailureState.phase ||
+        prevSyncSnap.isCriticallyUnstable !== this.syncFailureState.isCriticallyUnstable ||
         thermalRes.penaltyPoints > 0 ||
-        thermalRes.recoveryBonus > 0
+        thermalRes.recoveryBonus > 0 ||
+        syncEv.penaltyPoints > 0 ||
+        syncEv.recoveryBonus > 0
       ) {
         this.eventBus.emit('twinMotor:telemetryUpdated', this.getTelemetrySnapshot());
       }
 
-      if (this.syncState.bothBalanced && !this.thermalState.anyCritical) {
+      const speedOkToLock =
+        this.syncFailureState.phase !== 'active' &&
+        this.syncFailureState.isSpeedBalanced &&
+        !this.syncFailureState.isCriticallyUnstable;
+
+      if (this.syncState.bothBalanced && !this.thermalState.anyCritical && speedOkToLock) {
         this.holdElapsed += dt;
         if (this.holdElapsed >= this.cfg.HOLD_DURATION_SEC) {
           this._completeStage();
@@ -460,6 +577,9 @@
           overloadBonusTotal: this.overloadBonusTotal,
           recoveriesCount: this.recoveriesCount,
           recoveryBonusTotal: this.recoveryBonusTotal,
+          syncRecoveriesCount: this.syncRecoveriesCount,
+          syncFailuresCount: this.syncFailuresCount,
+          syncRecoveryBonusTotal: this.syncRecoveryBonusTotal,
           totalPenaltyPoints: this.totalPenaltyPoints,
           completionTimeSec: Math.round(this.elapsedTime),
           completedStages: this.stages.length,
@@ -469,6 +589,8 @@
         this.stageIndex += 1;
         this.thermalSystem.beginNextStage();
         this.thermalState = this.thermalSystem.getSnapshot();
+        this.syncFailureSystem.beginNextStage(this.getCurrentStage());
+        this.syncFailureState = this.syncFailureSystem.getSnapshot();
         this._evaluateSync();
       }
     }

@@ -232,11 +232,10 @@
             </p>
           </div>
           <div class="instruction-block instruction-block--amber">
-            <h3>Cooling Fans &amp; Emergency Cryo</h3>
+            <h3>Speed Sync, Cooling &amp; Failures</h3>
             <p>
-              Toggle motor fans (<code>Q</code> / <code>E</code>) using Cooling Energy or hit
-              <strong>Emergency Cooling</strong> (<code>Space</code>) across all <strong>5 tasks</strong> to cool hot
-              motors &amp; earn recovery bonuses!
+              Keep both rotor speeds (RPM) and voltages balanced across all <strong>5 tasks</strong>. Counter speed slip events using sliders,
+              toggle fans (<code>Q</code> / <code>E</code>), or use <strong>EMERG COOL</strong> (<code>Space</code>) &amp; <strong>EMERG SYNC</strong> (<code>F</code>)!
             </p>
           </div>
         </div>
@@ -320,6 +319,7 @@
   <script defer src="src/systems/PowerStabilitySystem.js"></script>
   <script defer src="src/systems/PowerSurgeSystem.js"></script>
   <script defer src="src/systems/MotorThermalSystem.js"></script>
+  <script defer src="src/systems/MotorSyncFailureSystem.js"></script>
   <script defer src="src/levels/TrainingStationLevel.js"></script>
   <script defer src="src/renderers/TrainingStationRenderer.js"></script>
   <script defer src="src/levels/TwinMotorLevel.js"></script>

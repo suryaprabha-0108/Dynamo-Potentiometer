@@ -117,9 +117,10 @@
         if (isTwin) {
           const safeTasks = summary.noOverloadStages ?? summary.totalStages ?? 5;
           const totalTasks = summary.totalStages ?? 5;
-          const recCount = summary.recoveriesCount ?? 0;
+          const recCount = (summary.recoveriesCount ?? 0) + (summary.syncRecoveriesCount ?? 0);
+          const fails = summary.syncFailuresCount ?? 0;
           this.els.subtitle.textContent =
-            `All ${totalTasks} cooling & balancing tasks completed (${summary.averageSyncPct ?? 100}% avg sync, ${safeTasks}/${totalTasks} overload-free, ${recCount} thermal recoveries).`;
+            `All ${totalTasks} synchronization tasks completed (${summary.averageSyncPct ?? 100}% avg sync, ${safeTasks}/${totalTasks} overload-free, ${recCount} recoveries, ${fails} sync failures).`;
         } else {
           const timeBonus = summary.timeBonus ?? 0;
           const stabBonus = summary.stabilityBonusTotal ?? 0;

@@ -103,53 +103,51 @@
       if (!telemetry || this.state.activeLevelId !== 2) return;
       const sync = telemetry.sync;
       const thermal = telemetry.thermal || {};
-      const isSync = sync?.syncStatus === 'synchronized' && !thermal.anyCritical;
-      const isDrift = sync?.syncStatus === 'drifting' && !thermal.anyCritical;
-      const syncPct = sync?.syncPct ?? 0;
+      const syncFail = telemetry.syncFailure || {};
+      const hasCriticalAlert = Boolean(thermal.anyCritical || syncFail.isCriticallyUnstable);
+      const hasWarnAlert = Boolean(thermal.anyWarning || syncFail.phase === 'active' || syncFail.phase === 'warning');
+      const isSync = sync?.syncStatus === 'synchronized' && !hasCriticalAlert && !hasWarnAlert;
+      const isDrift = sync?.syncStatus === 'drifting' && !hasCriticalAlert;
+      const stabPct = syncFail.syncStabilityPct ?? sync?.syncPct ?? 0;
 
       if (this.els.hudStatusLed) {
-        this.els.hudStatusLed.classList.toggle('status-led--green', isSync && !thermal.anyWarning);
-        this.els.hudStatusLed.classList.toggle(
-          'status-led--amber',
-          isDrift || Boolean(thermal.anyWarning && !thermal.anyCritical)
-        );
-        this.els.hudStatusLed.classList.toggle(
-          'status-led--red',
-          Boolean(thermal.anyCritical) || (!isSync && !isDrift)
-        );
+        this.els.hudStatusLed.classList.toggle('status-led--green', isSync);
+        this.els.hudStatusLed.classList.toggle('status-led--amber', !isSync && (isDrift || hasWarnAlert) && !hasCriticalAlert);
+        this.els.hudStatusLed.classList.toggle('status-led--red', hasCriticalAlert || (!isSync && !isDrift && !hasWarnAlert));
       }
 
       if (this.els.hudStatusText) {
-        this.els.hudStatusText.classList.toggle('hud-status-text--balanced', isSync && !thermal.anyWarning);
-        this.els.hudStatusText.classList.toggle(
-          'hud-status-text--warning',
-          !isSync || Boolean(thermal.anyWarning || thermal.anyCritical)
-        );
-        const label = thermal.anyCritical
-          ? 'OVERLOAD!'
-          : thermal.anyWarning
-            ? 'OVERHEAT'
-            : isSync
-              ? 'SYNCHRONIZED'
-              : isDrift
-                ? 'PHASE DRIFT'
-                : 'DESYNCHRONIZED';
+        this.els.hudStatusText.classList.toggle('hud-status-text--balanced', isSync);
+        this.els.hudStatusText.classList.toggle('hud-status-text--warning', !isSync);
+        const label = syncFail.isCriticallyUnstable
+          ? `SYNC FAIL ${syncFail.criticalCountdown.toFixed(1)}s`
+          : thermal.anyCritical
+            ? 'OVERLOAD!'
+            : syncFail.phase === 'active'
+              ? `SLIP Δ${syncFail.speedDiffRpm} RPM`
+              : thermal.anyWarning
+                ? 'OVERHEAT'
+                : isSync
+                  ? 'SYNCHRONIZED'
+                  : isDrift
+                    ? 'PHASE DRIFT'
+                    : 'DESYNCHRONIZED';
         const tempInfo = thermal.A && thermal.B ? ` | ${thermal.A.tempRounded}°/${thermal.B.tempRounded}°C` : '';
         this.els.hudStatusText.textContent =
           `A: ${telemetry.voltageA}V | B: ${telemetry.voltageB}V${tempInfo} — ${label}`;
       }
 
       if (this.els.hudStabilityBar) {
-        this.els.hudStabilityBar.style.width = `${syncPct}%`;
+        this.els.hudStabilityBar.style.width = `${stabPct}%`;
         this.els.hudStabilityBar.classList.toggle('hud-stability-fill--stable', isSync);
-        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--unstable', isDrift);
-        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--critical', !isSync && !isDrift);
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--unstable', !isSync && !hasCriticalAlert);
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--critical', hasCriticalAlert);
       }
 
       if (this.els.hudStabilityPct) {
-        this.els.hudStabilityPct.textContent = `${syncPct}%`;
+        this.els.hudStabilityPct.textContent = `${stabPct}%`;
         this.els.hudStabilityPct.classList.toggle('hud-stability-pct--stable', isSync);
-        this.els.hudStabilityPct.classList.toggle('hud-stability-pct--critical', !isSync && !isDrift);
+        this.els.hudStabilityPct.classList.toggle('hud-stability-pct--critical', hasCriticalAlert);
       }
 
       if (this.els.hudChallengeProgress) {
