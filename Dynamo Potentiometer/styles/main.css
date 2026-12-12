@@ -1152,6 +1152,24 @@ body {
   color: #fde68a;
 }
 
+.level3-intro-card {
+  border-top-color: #38bdf8;
+  background: linear-gradient(180deg, rgba(15, 23, 34, 0.98) 0%, rgba(8, 13, 20, 0.98) 100%);
+}
+
+.modal-eyebrow--mist {
+  color: #7dd3fc;
+}
+
+.instruction-block--mist h3 {
+  color: #7dd3fc;
+}
+
+.instruction-block--mist code {
+  background: rgba(56, 189, 248, 0.18);
+  color: #bae6fd;
+}
+
 /* Responsive Breakpoints
    -------------------------------------------------------------------------- */
 @media (max-width: 1060px) {

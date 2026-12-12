@@ -251,6 +251,51 @@
       </div>
     </div>
 
+    <!-- Level 3 Introduction Screen -->
+    <div id="level3-intro-modal" class="modal-overlay hidden" role="dialog" aria-modal="true"
+      aria-labelledby="l3-intro-title" aria-hidden="true">
+      <div class="modal-card level3-intro-card">
+        <header class="modal-header">
+          <div>
+            <span class="modal-eyebrow modal-eyebrow--mist">LEVEL 03 // LOW-VISIBILITY BRIEFING</span>
+            <h2 id="l3-intro-title" class="modal-title">Foggy Turbine</h2>
+          </div>
+          <span class="phase-tag">SECTOR 03 UNLOCKED</span>
+        </header>
+
+        <p class="result-subtitle">
+          Welcome to the subterranean <strong>Spillway Turbine Vault</strong>. Thick mist surges across the vault floor,
+          reducing visibility and partially hiding motor voltage indicators.
+        </p>
+
+        <div class="modal-body">
+          <div class="instruction-block instruction-block--mist">
+            <h3>Variable Fog &amp; Visibility</h3>
+            <p>
+              Watch the <strong>Fog Density</strong> gauge in the HUD and top console. Above <code>50%</code> density,
+              condensation wisps partially shroud Motor A &amp; B voltage readouts.
+            </p>
+          </div>
+          <div class="instruction-block instruction-block--mist">
+            <h3>Emergency Fog Clearing Mechanism</h3>
+            <p>
+              Press <code>Space</code> or click <strong>EMERGENCY FOG CLEAR</strong> to vent pressurized air for
+              <code>3.2s</code>, purging mist down to <code>12%</code> so you can align voltage accurately using <code>A</code>/<code>D</code> or sliders.
+            </p>
+          </div>
+        </div>
+
+        <footer class="result-actions">
+          <button id="btn-l3-start" class="btn btn--primary" type="button">
+            &#9654; Start Challenge
+          </button>
+          <button id="btn-l3-back" class="btn btn--secondary" type="button">
+            &larr; Back to Level Selection
+          </button>
+        </footer>
+      </div>
+    </div>
+
     <!-- Level 1 Victory / Game Over Result Overlay -->
     <div id="level-result-modal" class="modal-overlay hidden" role="dialog" aria-modal="true"
       aria-labelledby="result-title" aria-hidden="true">
@@ -320,18 +365,24 @@
   <script defer src="src/systems/PowerSurgeSystem.js"></script>
   <script defer src="src/systems/MotorThermalSystem.js"></script>
   <script defer src="src/systems/MotorSyncFailureSystem.js"></script>
+  <script defer src="src/systems/FogSystem.js"></script>
   <script defer src="src/levels/TrainingStationLevel.js"></script>
   <script defer src="src/renderers/TrainingStationRenderer.js"></script>
   <script defer src="src/levels/TwinMotorLevel.js"></script>
   <script defer src="src/renderers/TwinMotorBackdropRenderer.js"></script>
   <script defer src="src/renderers/TwinMotorRenderer.js"></script>
+  <script defer src="src/levels/FoggyTurbineLevel.js"></script>
+  <script defer src="src/renderers/FoggyTurbineBackdropRenderer.js"></script>
+  <script defer src="src/renderers/FoggyTurbineRenderer.js"></script>
   <script defer src="src/ui/PotentiometerPanel.js"></script>
   <script defer src="src/scenes/MenuBackdropScene.js"></script>
   <script defer src="src/scenes/StationScene.js"></script>
   <script defer src="src/scenes/TwinMotorScene.js"></script>
+  <script defer src="src/scenes/FoggyTurbineScene.js"></script>
   <script defer src="src/ui/MenuController.js"></script>
   <script defer src="src/ui/LevelSelectController.js"></script>
   <script defer src="src/ui/Level2IntroController.js"></script>
+  <script defer src="src/ui/Level3IntroController.js"></script>
   <script defer src="src/ui/LevelResultController.js"></script>
   <script defer src="src/core/GameEngine.js"></script>
   <script defer src="src/main.js"></script>

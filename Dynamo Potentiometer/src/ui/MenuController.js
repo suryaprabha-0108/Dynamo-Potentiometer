@@ -93,10 +93,79 @@
       });
 
       this.eventBus.on('state:screenChanged', () => this._syncUI());
+      this.eventBus.on('state:levelSelected', () => this._syncUI());
       this.eventBus.on('state:instructionsChanged', () => this._syncUI());
       this.eventBus.on('progress:levelUnlocked', () => this._syncUI());
       this.eventBus.on('training:telemetryUpdated', (telemetry) => this._updateHudTelemetry(telemetry));
       this.eventBus.on('twinMotor:telemetryUpdated', (telemetry) => this._updateTwinMotorHud(telemetry));
+      this.eventBus.on('foggy:telemetryUpdated', (telemetry) => this._updateFoggyHud(telemetry));
+    }
+
+    _updateFoggyHud(telemetry) {
+      if (!telemetry || this.state.activeLevelId !== 3) return;
+      const fog = telemetry.fog || {};
+      const balanced = Boolean(telemetry.calibration?.isCorrect);
+      const visPct = fog.visibilityPct ?? 100;
+
+      if (this.els.hudStatusLed) {
+        this.els.hudStatusLed.classList.toggle('status-led--green', balanced && !fog.isCritical);
+        this.els.hudStatusLed.classList.toggle('status-led--amber', (!balanced && !fog.isCritical) || (fog.isDense && !fog.isCritical));
+        this.els.hudStatusLed.classList.toggle('status-led--red', Boolean(fog.isCritical));
+      }
+
+      if (this.els.hudStatusText) {
+        this.els.hudStatusText.classList.toggle('hud-status-text--balanced', balanced && !fog.isDense);
+        this.els.hudStatusText.classList.toggle('hud-status-text--warning', !balanced || Boolean(fog.isDense));
+        const fogLabel = fog.clearingActive
+          ? 'CLEARING FOG'
+          : fog.isCritical
+            ? 'CRITICAL FOG'
+            : fog.isDense
+              ? 'DENSE MIST'
+              : balanced
+                ? 'ALIGNED'
+                : 'ADJUSTING';
+        this.els.hudStatusText.textContent = `A: ${telemetry.voltageA}V | B: ${telemetry.voltageB}V — ${fogLabel}`;
+      }
+
+      if (this.els.hudStabilityBar) {
+        this.els.hudStabilityBar.style.width = `${visPct}%`;
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--stable', !fog.isDense);
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--unstable', fog.isDense && !fog.isCritical);
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--critical', Boolean(fog.isCritical));
+      }
+
+      if (this.els.hudStabilityPct) {
+        this.els.hudStabilityPct.textContent = `${visPct}%`;
+        this.els.hudStabilityPct.classList.toggle('hud-stability-pct--stable', !fog.isDense);
+        this.els.hudStabilityPct.classList.toggle('hud-stability-pct--critical', Boolean(fog.isCritical));
+      }
+
+      if (this.els.hudChallengeProgress) {
+        this.els.hudChallengeProgress.textContent = `${fog.fogPct ?? 50}%`;
+        this.els.hudChallengeProgress.parentElement?.classList.remove('hud-pill--master');
+        const prefixNode = this.els.hudChallengeProgress.previousSibling;
+        if (prefixNode && prefixNode.nodeType === 3) {
+          prefixNode.textContent = 'FOG ';
+        }
+      }
+
+      if (this.els.hudTimer) {
+        this.els.hudTimer.textContent = `VIS ${visPct}%`;
+        this.els.hudTimer.classList.toggle('hud-timer--warning', Boolean(fog.isDense));
+      }
+
+      if (this.els.hudSurgePill && this.els.hudSurgeText) {
+        const showAlert = Boolean(fog.clearingActive || fog.isCritical);
+        this.els.hudSurgePill.classList.toggle('hidden', !showAlert);
+        if (showAlert) {
+          this.els.hudSurgePill.classList.toggle('hud-surge--warning', Boolean(fog.isCritical && !fog.clearingActive));
+          this.els.hudSurgePill.classList.toggle('hud-surge--active', Boolean(fog.clearingActive));
+          this.els.hudSurgeText.textContent = fog.clearingActive
+            ? `PURGE ${fog.clearTimer.toFixed(1)}s`
+            : `FOG ${fog.fogPct}% ALERT`;
+        }
+      }
     }
 
     _updateTwinMotorHud(telemetry) {
@@ -324,7 +393,7 @@
           remaining > 0 ? `${remaining} Sectors Offline` : 'All Sectors Unlocked';
       }
       if (this.els.menuUnlockedFooter) {
-        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 14 READY`;
+        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 15 READY`;
       }
     }
   }

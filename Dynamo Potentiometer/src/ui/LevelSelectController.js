@@ -156,10 +156,10 @@
         this._triggerLockedFeedback(level, cardEl);
         return;
       }
-      if (level.id >= 3) {
+      if (level.id >= 4) {
         if (this.els.feedbackBanner) {
           this.els.feedbackBanner.textContent =
-            `${level.code} (${level.name}) is UNLOCKED! Sector turbine controls open in the upcoming phase.`;
+            `${level.code} (${level.name}) is UNLOCKED! Sector turbine controls open in an upcoming phase.`;
           this.els.feedbackBanner.classList.remove('level-feedback--alert');
         }
         return;

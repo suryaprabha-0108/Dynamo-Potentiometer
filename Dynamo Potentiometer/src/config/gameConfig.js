@@ -9,8 +9,8 @@
 
   DynamoGame.CONFIG = Object.freeze({
     GAME_TITLE: 'DYNAMO POTENTIOMETER',
-    VERSION: '0.14.0',
-    PHASE: '14/30',
+    VERSION: '0.15.0',
+    PHASE: '15/30',
     LOGICAL_WIDTH: 1280,
     LOGICAL_HEIGHT: 720,
     POTENTIOMETER: Object.freeze({
@@ -297,6 +297,29 @@
             failureCountdownSec: 4.0,
           },
         ]),
+      }),
+    }),
+    FOGGY_TURBINE_LEVEL: Object.freeze({
+      TOTAL_VOLTAGE: 100,
+      DEFAULT_VOLTAGE_A: 50,
+      SLIDER_STEP_VOLTS: 1,
+      SLIDER_KEYBOARD_SPEED: 38,
+      TOLERANCE_VOLTS: 3,
+      TARGET_A: 64,
+      TARGET_B: 36,
+      FOG: Object.freeze({
+        INITIAL_DENSITY: 0.56,
+        MIN_DENSITY: 0.12,
+        MAX_DENSITY: 0.9,
+        BASE_MIN_DENSITY: 0.44,
+        WAVE_AMPLITUDE: 0.28,
+        RISE_RATE_PER_SEC: 0.055,
+        CLEAR_RATE_PER_SEC: 0.48,
+        CLEAR_TARGET_DENSITY: 0.12,
+        CLEAR_DURATION_SEC: 3.2,
+        CLEAR_COOLDOWN_SEC: 8.5,
+        DENSE_THRESHOLD: 0.6,
+        CRITICAL_THRESHOLD: 0.78,
       }),
     }),
     PALETTE: Object.freeze({

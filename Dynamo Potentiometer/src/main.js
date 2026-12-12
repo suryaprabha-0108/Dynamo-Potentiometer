@@ -21,6 +21,7 @@
     const menuController = new DynamoGame.MenuController(state, eventBus, audio, storage);
     const levelSelectController = new DynamoGame.LevelSelectController(state, eventBus, storage);
     const level2IntroController = new DynamoGame.Level2IntroController(state, eventBus);
+    const level3IntroController = new DynamoGame.Level3IntroController(state, eventBus);
     const levelResultController = new DynamoGame.LevelResultController(state, eventBus);
 
     // Recalculate viewport framing when switching between Menu and Game HUD
@@ -40,6 +41,7 @@
       menuController,
       levelSelectController,
       level2IntroController,
+      level3IntroController,
       levelResultController,
     };
   }

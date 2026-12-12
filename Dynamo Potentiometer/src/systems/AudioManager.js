@@ -365,6 +365,54 @@
       }
     }
 
+    /** High-velocity dehumidifier air blast when Emergency Fog Clear runs. */
+    playFogClearSound() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(180, now);
+        osc.frequency.exponentialRampToValueAtTime(760, now + 0.32);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.065, now + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.45);
+      } catch (_) {
+        // Ignore audio errors
+      }
+    }
+
+    /** Soft low-visibility sonar/warning ping when fog enters critical density. */
+    playFogWarningBeep() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.linearRampToValueAtTime(420, now + 0.22);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.06, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.26);
+      } catch (_) {
+        // Ignore audio errors
+      }
+    }
+
     /** Celebratory hydroelectric victory chord fanfare on Level 1 completion. */
     playVictoryFanfare() {
       const ctx = this._ensureContext();
