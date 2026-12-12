@@ -9,8 +9,8 @@
 
   DynamoGame.CONFIG = Object.freeze({
     GAME_TITLE: 'DYNAMO POTENTIOMETER',
-    VERSION: '0.20.0',
-    PHASE: '20/30',
+    VERSION: '0.21.0',
+    PHASE: '21/30',
     LOGICAL_WIDTH: 1280,
     LOGICAL_HEIGHT: 720,
     POTENTIOMETER: Object.freeze({
@@ -530,6 +530,26 @@
           },
         ]),
       }),
+    }),
+    BACKSPIN_LEVEL: Object.freeze({
+      TOTAL_VOLTAGE: 100,
+      DEFAULT_SLIDER_RATIO: 0.62, // starts tilted toward reverse load so reverse spin & torque show immediately
+      SLIDER_STEP_VOLTS: 1,
+      SLIDER_KEYBOARD_SPEED: 38,
+      TORQUE: Object.freeze({
+        INITIAL_RAW_TORQUE: 68,
+        BASE_WAVE_MID: 64,
+        WAVE_AMPLITUDE: 22,
+        WAVE_SPEED: 0.85,
+        POTENTIOMETER_COUNTER_MAX: 76, // full counter-torque excitation reverses spin cleanly back to FORWARD
+        SAFE_THRESHOLD: 35,
+        WARNING_THRESHOLD: 60,
+        DANGER_THRESHOLD: 78,
+        REVERSE_DIRECTION_THRESHOLD: 22, // net reverse torque >= 22% rotates turbine in REVERSE (CCW)
+        SURGE_PULSE_BOOST: 28,
+        SURGE_PULSE_DECAY_PER_SEC: 9.5,
+      }),
+      NOMINAL_RPM: 720,
     }),
     PALETTE: Object.freeze({
       skyTop: '#0b141d',

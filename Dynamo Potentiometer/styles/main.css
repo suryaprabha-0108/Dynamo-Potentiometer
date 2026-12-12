@@ -1170,6 +1170,24 @@ body {
   color: #bae6fd;
 }
 
+.level4-intro-card {
+  border-top-color: #ef4444;
+  background: linear-gradient(180deg, rgba(28, 12, 16, 0.98) 0%, rgba(14, 8, 12, 0.98) 100%);
+}
+
+.modal-eyebrow--crimson {
+  color: #fca5a5;
+}
+
+.instruction-block--crimson h3 {
+  color: #fca5a5;
+}
+
+.instruction-block--crimson code {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fecaca;
+}
+
 /* Responsive Breakpoints
    -------------------------------------------------------------------------- */
 @media (max-width: 1060px) {
