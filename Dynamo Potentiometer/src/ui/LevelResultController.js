@@ -54,11 +54,23 @@
         this._show('twinTimedOut', summary);
       });
 
+      this.eventBus.on('foggy:completed', (summary) => {
+        this._show('foggyComplete', summary);
+      });
+
+      this.eventBus.on('foggy:timedOut', (summary) => {
+        this._show('foggyTimedOut', summary);
+      });
+
       this.eventBus.on('training:reset', () => {
         this.hide();
       });
 
       this.eventBus.on('twinMotor:reset', () => {
+        this.hide();
+      });
+
+      this.eventBus.on('foggy:reset', () => {
         this.hide();
       });
 
@@ -70,7 +82,9 @@
 
       this.els.btnRetry?.addEventListener('click', () => {
         this.hide();
-        if (this.state.activeLevelId === 2) {
+        if (this.state.activeLevelId === 3) {
+          this.eventBus.emit('foggy:requestRetry');
+        } else if (this.state.activeLevelId === 2) {
           this.eventBus.emit('twinMotor:requestRetry');
         } else {
           this.eventBus.emit('training:requestRetry');
@@ -90,9 +104,10 @@
 
     _show(outcome, summary) {
       if (!this.els.modal) return;
-      const isComplete = outcome === 'completed' || outcome === 'twinComplete';
+      const isComplete = outcome === 'completed' || outcome === 'twinComplete' || outcome === 'foggyComplete';
       const isTwin = outcome === 'twinComplete' || outcome === 'twinTimedOut';
       const isTwinWin = outcome === 'twinComplete';
+      const isFoggyWin = outcome === 'foggyComplete';
 
       if (this.els.card) {
         this.els.card.classList.toggle('result-card--complete', isComplete);
@@ -101,27 +116,39 @@
       }
 
       if (this.els.eyebrow) {
-        this.els.eyebrow.textContent = isTwinWin
-          ? 'TWIN MOTOR CHALLENGE MASTERED'
-          : outcome === 'twinTimedOut'
-            ? 'FINAL TWIN COUNTDOWN EXPIRED'
-            : isComplete
-              ? 'TRAINING STATION MASTERED'
-              : summary.isMasterChallenge
-                ? 'MASTER COUNTDOWN EXPIRED'
-                : 'TIME EXPIRED — STATION TRIPPED';
+        this.els.eyebrow.textContent = isFoggyWin
+          ? 'FOGGY TURBINE CALIBRATED'
+          : outcome === 'foggyTimedOut'
+            ? 'CALIBRATION TIMER EXPIRED'
+            : isTwinWin
+              ? 'TWIN MOTOR CHALLENGE MASTERED'
+              : outcome === 'twinTimedOut'
+                ? 'FINAL TWIN COUNTDOWN EXPIRED'
+                : isComplete
+                  ? 'TRAINING STATION MASTERED'
+                  : summary.isMasterChallenge
+                    ? 'MASTER COUNTDOWN EXPIRED'
+                    : 'TIME EXPIRED — STATION TRIPPED';
       }
 
       if (this.els.title) {
-        this.els.title.textContent = isTwinWin
-          ? 'Level 2 Victory!'
-          : isComplete
-            ? 'Level 1 Victory!'
-            : 'Game Over';
+        this.els.title.textContent = isFoggyWin
+          ? 'Level 3 Complete!'
+          : isTwinWin
+            ? 'Level 2 Victory!'
+            : isComplete
+              ? 'Level 1 Victory!'
+              : 'Game Over';
       }
 
       if (this.els.subtitle) {
-        if (isTwinWin) {
+        if (isFoggyWin) {
+          this.els.subtitle.textContent =
+            `All ${summary.totalStages ?? 5} Foggy Turbine calibration tasks cleared (+${summary.timeBonus ?? 0} time bonus, +${summary.energyBonus ?? 0} purge energy bonus).`;
+        } else if (outcome === 'foggyTimedOut') {
+          this.els.subtitle.textContent =
+            `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} calibration tasks before the timer expired. Retry to conquer the mist!`;
+        } else if (isTwinWin) {
           const safeTasks = summary.noOverloadStages ?? 10;
           const totalTasks = (summary.totalStages ?? 5) + (summary.finalTotalStages ?? 5);
           const recCount = (summary.recoveriesCount ?? 0) + (summary.syncRecoveriesCount ?? 0);

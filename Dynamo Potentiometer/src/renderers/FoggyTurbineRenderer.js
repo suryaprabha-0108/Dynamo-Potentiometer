@@ -275,12 +275,16 @@
       ctx.textAlign = 'left';
       ctx.fillText(`FOG TASK ${activeNum}/${total} (${completed}/${total} DONE)`, 304, 34);
 
-      ctx.fillStyle = fog.isCritical ? COLORS.redLight : fog.isDense ? COLORS.amberLight : COLORS.cyanLight;
+      ctx.fillStyle = this.level.isLowTimeWarning()
+        ? COLORS.redLight
+        : fog.isCritical
+          ? COLORS.redLight
+          : fog.isDense
+            ? COLORS.amberLight
+            : COLORS.cyanLight;
       ctx.textAlign = 'right';
       ctx.fillText(
-        fog.isCritical
-          ? `⚠ DANGER FOG ${fog.fogPct}%! (VIS ${fog.visibilityPct}%)`
-          : `FOG: ${fog.fogPct}% • VIS: ${fog.visibilityPct}%`,
+        `FOG: ${fog.fogPct}% • TIME: ${Math.ceil(this.level.timeRemaining)}s`,
         752,
         34
       );
@@ -349,13 +353,13 @@
 
     _drawMotorCard(ctx, cfg) {
       const { which, x, y, w, h, title, subtitle, voltage, target, accent, fog, P } = cfg;
-      const balanced = Math.abs(voltage - target) <= this.level.cfg.TOLERANCE_VOLTS;
-      const borderCol = balanced ? COLORS.green : fog.isDense ? COLORS.amber : '#475569';
+      const balanced = Math.abs(voltage - target) <= this.level.getCurrentTolerance();
+      const borderCol = balanced ? COLORS.green : COLORS.red;
 
       ctx.save();
       this._drawCardShell(ctx, x, y, w, h, borderCol, 14);
 
-      ctx.fillStyle = balanced ? COLORS.green : accent;
+      ctx.fillStyle = balanced ? COLORS.green : COLORS.red;
       ctx.fillRect(x + 22, y + 2, w - 44, 3);
 
       ctx.fillStyle = P.textLight;
@@ -366,6 +370,21 @@
       ctx.fillStyle = P.textMuted;
       ctx.font = '11px Consolas, monospace';
       ctx.fillText(subtitle, x + 22, y + 49);
+
+      // Green / Red Voltage Calibration Feedback Badge
+      const errV = Math.abs(voltage - target);
+      const pillW = 104;
+      const pillX = x + w - pillW - 18;
+      ctx.fillStyle = balanced ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)';
+      this._roundRect(ctx, pillX, y + 18, pillW, 24, 5);
+      ctx.fill();
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = balanced ? COLORS.greenLight : COLORS.redLight;
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(balanced ? 'CALIBRATED' : `OFF ±${errV}V`, pillX + pillW / 2, y + 34);
 
       // Animated Turbine Dial in upper section
       const rcx = x + w / 2;
@@ -479,16 +498,16 @@
         ctx.restore();
       }
 
-      // Clear status indicator at bottom of card (never obstructed!)
-      ctx.fillStyle = isHiddenByFog ? COLORS.amberLight : balanced ? COLORS.greenLight : COLORS.mistLight;
+      // Clear status indicator at bottom of card (Green for calibrated, Red for incorrect)
+      ctx.fillStyle = isHiddenByFog ? COLORS.amberLight : balanced ? COLORS.greenLight : COLORS.redLight;
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(
         isHiddenByFog
           ? `MOTOR ${which} HIDDEN (CLEAR TO INSPECT)`
           : balanced
-            ? `MOTOR ${which} IN SAFE RANGE (±${this.level.getCurrentTolerance()}V)`
-            : `USE POTENTIOMETER TO ALIGN MOTOR ${which}`,
+            ? `MOTOR ${which} CALIBRATED (±${this.level.getCurrentTolerance()}V)`
+            : `INCORRECT VOLTAGE — ADJUST MOTOR ${which}`,
         x + w / 2,
         y + h - 42
       );
@@ -582,9 +601,9 @@
       this._roundRect(ctx, thumb.x - 14, thumb.y - 18, 28, 36, 7);
       ctx.fill();
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = balanced ? COLORS.green : COLORS.cyan;
+      ctx.strokeStyle = balanced ? COLORS.green : COLORS.red;
       ctx.stroke();
-      ctx.fillStyle = balanced ? COLORS.greenLight : COLORS.cyanLight;
+      ctx.fillStyle = balanced ? COLORS.greenLight : COLORS.redLight;
       this._roundRect(ctx, thumb.x - 2, thumb.y - 10, 4, 20, 2);
       ctx.fill();
 

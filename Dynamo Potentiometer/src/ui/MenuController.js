@@ -142,28 +142,34 @@
       }
 
       if (this.els.hudChallengeProgress) {
-        this.els.hudChallengeProgress.textContent = `${fog.fogPct ?? 50}%`;
+        this.els.hudChallengeProgress.textContent =
+          `${telemetry.stageNumber ?? 1}/${telemetry.totalStages ?? 5}`;
         this.els.hudChallengeProgress.parentElement?.classList.remove('hud-pill--master');
         const prefixNode = this.els.hudChallengeProgress.previousSibling;
         if (prefixNode && prefixNode.nodeType === 3) {
-          prefixNode.textContent = 'FOG ';
+          prefixNode.textContent = 'CH ';
         }
       }
 
       if (this.els.hudTimer) {
-        this.els.hudTimer.textContent = `VIS ${visPct}%`;
-        this.els.hudTimer.classList.toggle('hud-timer--warning', Boolean(fog.isDense));
+        const secs = Math.max(0, Number(telemetry.timeRemaining ?? 95));
+        const mins = Math.floor(secs / 60);
+        const rem = secs % 60;
+        this.els.hudTimer.textContent = `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+        this.els.hudTimer.classList.toggle('hud-timer--warning', Boolean(telemetry.lowTimeWarning));
       }
 
       if (this.els.hudSurgePill && this.els.hudSurgeText) {
-        const showAlert = Boolean(fog.clearingActive || fog.isCritical);
+        const showAlert = Boolean(fog.clearingActive || fog.isCritical || fog.lowEnergy);
         this.els.hudSurgePill.classList.toggle('hidden', !showAlert);
         if (showAlert) {
-          this.els.hudSurgePill.classList.toggle('hud-surge--warning', Boolean(fog.isCritical && !fog.clearingActive));
+          this.els.hudSurgePill.classList.toggle('hud-surge--warning', !fog.clearingActive);
           this.els.hudSurgePill.classList.toggle('hud-surge--active', Boolean(fog.clearingActive));
           this.els.hudSurgeText.textContent = fog.clearingActive
             ? `PURGE ${fog.clearTimer.toFixed(1)}s`
-            : `FOG ${fog.fogPct}% ALERT`;
+            : fog.isCritical
+              ? `DANGER FOG ${fog.fogPct}%`
+              : `LOW PURGE ${fog.energyPct}%`;
         }
       }
     }
@@ -393,7 +399,7 @@
           remaining > 0 ? `${remaining} Sectors Offline` : 'All Sectors Unlocked';
       }
       if (this.els.menuUnlockedFooter) {
-        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 15 READY`;
+        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 17 READY`;
       }
     }
   }

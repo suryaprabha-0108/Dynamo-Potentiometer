@@ -41,16 +41,19 @@
       this.score = 0;
       this.bestScore = this.storage.getBestScore(3);
       this.elapsedTime = 0;
+      this.timeRemaining = this.cfg.TIME_LIMIT_SEC ?? 95;
+      this._lastReportedSec = Math.ceil(this.timeRemaining);
       this.holdElapsed = 0;
       this.accuracySamples = [];
       this.accuracyBonusTotal = 0;
       this.energyBonusTotal = 0;
+      this.timeBonus = 0;
       this.failedAttempts = 0;
       this.fogOverruns = 0;
 
       this.introOpen = true;
       this.tutorialVisible = true;
-      this.status = 'intro'; // 'intro' | 'playing' | 'completed'
+      this.status = 'intro'; // 'intro' | 'playing' | 'completed' | 'timedOut'
 
       this.turbineAngle = 0;
       this.generatorAngle = 0;
@@ -90,6 +93,10 @@
     getHoldProgress() {
       const dur = this.cfg.HOLD_DURATION_SEC ?? 1.0;
       return Math.min(1, this.holdElapsed / dur);
+    }
+
+    isLowTimeWarning() {
+      return this.timeRemaining <= (this.cfg.LOW_TIME_WARNING_SEC ?? 15);
     }
 
     beginChallenge() {
@@ -204,6 +211,8 @@
         stageNumber: Math.min(this.stages.length, this.stageIndex + 1),
         completedCount: this.getCompletedCount(),
         totalStages: this.stages.length,
+        timeRemaining: Math.ceil(this.timeRemaining),
+        lowTimeWarning: this.isLowTimeWarning(),
         failedAttempts: this.failedAttempts,
         fogOverruns: this.fogOverruns,
         status: this.status,
@@ -254,6 +263,17 @@
       }
 
       this.elapsedTime += dt;
+      this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+      const ceilSec = Math.ceil(this.timeRemaining);
+      const secChanged = ceilSec !== this._lastReportedSec;
+      if (secChanged) {
+        this._lastReportedSec = ceilSec;
+      }
+      if (this.timeRemaining <= 0) {
+        this._handleTimeout();
+        return;
+      }
+
       this._warnAudioCooldown = Math.max(0, this._warnAudioCooldown - dt);
 
       const prevFog = this.fogState || this.fogSystem.getSnapshot();
@@ -304,10 +324,36 @@
         prevFog.status !== this.fogState.status ||
         prevFog.energyPct !== this.fogState.energyPct ||
         prevFog.clearingActive !== this.fogState.clearingActive ||
-        Math.ceil(prevFog.cooldownTimer) !== Math.ceil(this.fogState.cooldownTimer)
+        Math.ceil(prevFog.cooldownTimer) !== Math.ceil(this.fogState.cooldownTimer) ||
+        secChanged
       ) {
         this.eventBus.emit('foggy:telemetryUpdated', this.getTelemetrySnapshot());
       }
+    }
+
+    _handleTimeout() {
+      this.status = 'timedOut';
+      this.audio.playSurgeFailTone();
+      const bestRes = this.storage.saveBestScore(3, this.score);
+      this.bestScore = bestRes.bestScore;
+      this.storage.saveLevelProgress(3, {
+        stagesCleared: this.stageIndex,
+        completed: false,
+        lastScore: this.score,
+      });
+      const avgAccuracy = this.accuracySamples.length
+        ? Math.round(this.accuracySamples.reduce((a, b) => a + b, 0) / this.accuracySamples.length)
+        : (this.calibration?.accuracyPct ?? 0);
+      this.eventBus.emit('foggy:telemetryUpdated', this.getTelemetrySnapshot());
+      this.eventBus.emit('foggy:timedOut', {
+        score: this.score,
+        bestScore: this.bestScore,
+        isNewBest: bestRes.isNewBest,
+        averageAccuracyPct: avgAccuracy,
+        completionTimeSec: Math.round(this.elapsedTime),
+        completedStages: this.stageIndex,
+        totalStages: this.stages.length,
+      });
     }
 
     _completeStage() {
@@ -333,8 +379,10 @@
 
       if (this.stageIndex + 1 >= this.stages.length) {
         const energyBonus = Math.round(this.fogState.energyPct * (this.cfg.ENERGY_BONUS_PER_PCT ?? 3));
+        const remTimeBonus = Math.round(this.timeRemaining) * (this.cfg.TIME_BONUS_PER_SEC ?? 6);
         this.energyBonusTotal += energyBonus;
-        this.score += energyBonus;
+        this.timeBonus += remTimeBonus;
+        this.score += energyBonus + remTimeBonus;
         this.status = 'completed';
 
         const bestRes = this.storage.saveBestScore(3, this.score);
@@ -349,7 +397,7 @@
           lastScore: this.score,
         });
 
-        this.bannerText = `SUCCESS! ALL ${this.stages.length} FOG NAVIGATION TASKS COMPLETE!`;
+        this.bannerText = `SUCCESS! ALL ${this.stages.length} CALIBRATION TASKS COMPLETE!`;
         this.bannerTone = 'success';
         this.bannerTimer = 2.4;
         this.audio.playVictoryFanfare();
@@ -360,6 +408,7 @@
           isNewBest: bestRes.isNewBest,
           averageAccuracyPct: avgAccuracy,
           energyBonus,
+          timeBonus: remTimeBonus,
           failedAttempts: this.failedAttempts,
           fogOverruns: this.fogOverruns,
           completionTimeSec: Math.round(this.elapsedTime),
