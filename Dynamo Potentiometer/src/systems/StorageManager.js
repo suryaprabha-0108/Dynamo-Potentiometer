@@ -11,16 +11,16 @@
 
   class StorageManager {
     constructor() {
-      this._memoryFallback = { bestScores: {}, unlockedLevels: [1] };
+      this._memoryFallback = { bestScores: {}, unlockedLevels: [1], levelProgress: {} };
     }
 
     _readData() {
       try {
         const raw = global.localStorage.getItem(STORAGE_KEY);
-        if (!raw) return { bestScores: {}, unlockedLevels: [1] };
+        if (!raw) return { bestScores: {}, unlockedLevels: [1], levelProgress: {} };
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') {
-          return { bestScores: {}, unlockedLevels: [1] };
+          return { bestScores: {}, unlockedLevels: [1], levelProgress: {} };
         }
         const unlocked = Array.isArray(parsed.unlockedLevels)
           ? Array.from(new Set([1, ...parsed.unlockedLevels.map(Number).filter((n) => n >= 1)]))
@@ -29,6 +29,10 @@
           bestScores:
             parsed.bestScores && typeof parsed.bestScores === 'object' ? parsed.bestScores : {},
           unlockedLevels: unlocked,
+          levelProgress:
+            parsed.levelProgress && typeof parsed.levelProgress === 'object'
+              ? parsed.levelProgress
+              : {},
         };
       } catch (_) {
         return this._memoryFallback;
@@ -113,6 +117,34 @@
       data.unlockedLevels.sort((a, b) => a - b);
       this._writeData(data);
       return { unlocked: true, newlyUnlocked: true };
+    }
+
+    /**
+     * Save stage/completion progress metadata for a specific level.
+     * @param {number} levelId
+     * @param {Object} progress
+     */
+    saveLevelProgress(levelId, progress) {
+      const data = this._readData();
+      const key = String(levelId);
+      const prev = data.levelProgress[key] || {};
+      data.levelProgress[key] = {
+        ...prev,
+        ...progress,
+        bestStagesCleared: Math.max(Number(prev.bestStagesCleared || 0), Number(progress?.stagesCleared || 0)),
+        completed: Boolean(prev.completed || progress?.completed),
+      };
+      this._writeData(data);
+      return data.levelProgress[key];
+    }
+
+    /**
+     * Retrieve saved progress metadata for a level.
+     * @param {number} levelId
+     */
+    getLevelProgress(levelId) {
+      const data = this._readData();
+      return data.levelProgress[String(levelId)] || null;
     }
   }
 

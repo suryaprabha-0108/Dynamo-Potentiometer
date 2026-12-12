@@ -83,10 +83,18 @@
           } else if (!isRepeat && (evt.code === 'Space' || key === ' ')) {
             evt.originalEvent?.preventDefault?.();
             this.foggyLevel.triggerFogClear();
+          } else if (!isRepeat && key === 'Enter') {
+            evt.originalEvent?.preventDefault?.();
+            this.foggyLevel.submitBalance();
           }
         }),
         this.eventBus.on('foggy:beginChallenge', () => {
           this.foggyLevel.beginChallenge();
+        }),
+        this.eventBus.on('foggy:requestRetry', () => {
+          this.foggyLevel.reset();
+          this.foggyLevel.beginChallenge();
+          this.eventBus.emit('foggy:reset');
         })
       );
     }

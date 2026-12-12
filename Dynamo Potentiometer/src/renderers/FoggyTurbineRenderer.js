@@ -29,15 +29,16 @@
       this.time = 0;
 
       // Essential controls kept high-contrast & ergonomic
-      this.sliderTrack = { x: 472, y: 404, w: 336, h: 16 };
-      this.minusBtn = { x: 472, y: 438, w: 68, h: 34 };
-      this.plusBtn = { x: 740, y: 438, w: 68, h: 34 };
-      this.clearFogBtn = { x: 472, y: 492, w: 336, h: 42 };
+      this.sliderTrack = { x: 472, y: 332, w: 336, h: 16 };
+      this.minusBtn = { x: 472, y: 362, w: 68, h: 32 };
+      this.plusBtn = { x: 740, y: 362, w: 68, h: 32 };
+      this.submitBtn = { x: 472, y: 474, w: 162, h: 38 };
+      this.clearFogBtn = { x: 644, y: 474, w: 164, h: 38 };
       this.tutorialBtn = { x: 1052, y: 16, w: 196, h: 58 };
 
       this.draggingSlider = false;
       this.hoveringSlider = false;
-      this.hoveredButton = null; // 'minus' | 'plus' | 'clearFog' | 'tutorial' | null
+      this.hoveredButton = null; // 'minus' | 'plus' | 'submit' | 'clearFog' | 'tutorial' | null
 
       // Layered drifting fog cloud banks
       this.fogBanks = [
@@ -80,6 +81,10 @@
 
       if (this.level.status !== 'playing') return false;
 
+      if (this._pointInRect(pt, this.submitBtn)) {
+        this.level.submitBalance();
+        return true;
+      }
       if (this._pointInRect(pt, this.clearFogBtn)) {
         this.level.triggerFogClear();
         return true;
@@ -105,6 +110,8 @@
 
       if (this._pointInRect(pt, this.tutorialBtn)) {
         this.hoveredButton = 'tutorial';
+      } else if (this.level.status === 'playing' && this._pointInRect(pt, this.submitBtn)) {
+        this.hoveredButton = 'submit';
       } else if (this.level.status === 'playing' && this._pointInRect(pt, this.clearFogBtn)) {
         this.hoveredButton = 'clearFog';
       } else if (this.level.status === 'playing' && this._pointInRect(pt, this.minusBtn)) {
@@ -244,58 +251,85 @@
             ? COLORS.cyan
             : '#64748b';
 
-      // 1. Sector Card
+      // 1. Level 3 Score & Best Card
       this._drawCardShell(ctx, 32, 16, 240, 58, '#475569');
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('SECTOR 03 // ENVIRONMENT', 48, 35);
+      ctx.fillText('LEVEL 3 SCORE', 48, 35);
       ctx.fillStyle = COLORS.cyanLight;
-      ctx.font = 'bold 16px "Segoe UI", Arial, sans-serif';
-      ctx.fillText('FOGGY TURBINE VAULT', 48, 58);
+      ctx.textAlign = 'right';
+      ctx.fillText(`BEST ${String(this.level.bestScore).padStart(4, '0')}`, 256, 35);
+      ctx.fillStyle = P.textLight;
+      ctx.font = 'bold 23px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(String(this.level.score).padStart(4, '0'), 48, 62);
 
-      // 2. Fog Density Meter Card
+      // 2. 5-Stage Fog Navigation Progress & Fog Density Card
+      const completed = this.level.getCompletedCount();
+      const total = this.level.stages.length;
+      const activeNum = Math.min(total, this.level.stageIndex + 1);
       this._drawCardShell(ctx, 288, 16, 480, 58, fogColor);
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`FOG DENSITY: ${fog.fogPct}% (${fog.status.toUpperCase()})`, 304, 34);
+      ctx.fillText(`FOG TASK ${activeNum}/${total} (${completed}/${total} DONE)`, 304, 34);
 
-      ctx.fillStyle = fog.isDense ? COLORS.amberLight : COLORS.cyanLight;
+      ctx.fillStyle = fog.isCritical ? COLORS.redLight : fog.isDense ? COLORS.amberLight : COLORS.cyanLight;
       ctx.textAlign = 'right';
-      ctx.fillText(`VISIBILITY: ${fog.visibilityPct}%`, 752, 34);
+      ctx.fillText(
+        fog.isCritical
+          ? `⚠ DANGER FOG ${fog.fogPct}%! (VIS ${fog.visibilityPct}%)`
+          : `FOG: ${fog.fogPct}% • VIS: ${fog.visibilityPct}%`,
+        752,
+        34
+      );
 
-      const barX = 304;
-      const barY = 44;
-      const barW = 448;
-      const barH = 14;
-      ctx.fillStyle = '#090e14';
-      this._roundRect(ctx, barX, barY, barW, barH, 5);
-      ctx.fill();
-      ctx.fillStyle = fogColor;
-      this._roundRect(ctx, barX + 2, barY + 2, Math.max(8, (barW - 4) * fog.fogDensity), barH - 4, 3);
-      ctx.fill();
+      const segGap = 9;
+      const segW = Math.floor((448 - (total - 1) * segGap) / total);
+      for (let i = 0; i < total; i++) {
+        const sx = 304 + i * (segW + segGap);
+        const sy = 44;
+        const isDone = i < completed;
+        const isCurrent = i === this.level.stageIndex && this.level.status !== 'completed';
+        ctx.fillStyle = isDone
+          ? COLORS.green
+          : isCurrent
+            ? fog.isCritical
+              ? 'rgba(239, 68, 68, 0.35)'
+              : 'rgba(56, 189, 248, 0.3)'
+            : '#0f1722';
+        this._roundRect(ctx, sx, sy, segW, 14, 4);
+        ctx.fill();
+        if (isCurrent) {
+          ctx.strokeStyle = fogColor;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+      }
 
-      // 3. Beacon / Balance Status Card
+      // 3. Vault Danger & Status Card
       const balanced = this.level.isBalanced();
-      const warnCol = fog.isCritical ? COLORS.red : balanced ? COLORS.green : COLORS.amber;
+      const warnCol = fog.isCritical ? COLORS.red : fog.lowEnergy ? COLORS.amber : balanced ? COLORS.green : COLORS.amber;
       this._drawCardShell(ctx, 784, 16, 252, 58, warnCol);
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('VAULT ALERT LIGHTS', 800, 35);
+      ctx.fillText(fog.isCritical ? '⚠ CRITICAL ALERT' : 'VAULT STATUS', 800, 35);
       ctx.fillStyle = fog.isCritical ? COLORS.redLight : balanced ? COLORS.greenLight : COLORS.amberLight;
       ctx.font = 'bold 16px Consolas, monospace';
       ctx.fillText(
         fog.clearingActive
-          ? 'DEHUMIDIFYING...'
+          ? 'CLEARING MIST...'
           : fog.isCritical
-            ? 'LOW VISIBILITY!'
-            : fog.isDense
-              ? 'MIST OBSCURED'
-              : balanced
-                ? 'TARGET ALIGNED'
-                : 'ADJUST VOLTAGE',
+            ? 'DANGEROUS FOG!'
+            : fog.lowEnergy
+              ? 'LOW PURGE PWR!'
+              : fog.readoutsHidden
+                ? 'TARGETS HIDDEN'
+                : balanced
+                  ? 'TARGET ALIGNED'
+                  : 'ADJUST VOLTAGE',
         800,
         59
       );
@@ -365,7 +399,13 @@
       ctx.stroke();
       ctx.restore();
 
-      // Voltage Readout Box (PARTIALLY HIDDEN BY FOG WHEN DENSITY IS HIGH)
+      // Voltage Readout Box (ACTUALLY CONCEALS DESIGNATED HIDDEN INDICATORS BEHIND FOG)
+      const stage = this.level.getCurrentStage();
+      const hiddenSide = stage.hiddenSide || 'none';
+      const isHiddenByFog = Boolean(
+        fog.readoutsHidden && (hiddenSide === 'both' || hiddenSide === which)
+      );
+
       const boxX = x + 22;
       const boxY = y + 214;
       const boxW = w - 44;
@@ -373,11 +413,11 @@
       ctx.fillStyle = '#080c12';
       this._roundRect(ctx, boxX, boxY, boxW, boxH, 10);
       ctx.fill();
-      ctx.strokeStyle = fog.isDense ? '#334155' : borderCol;
+      ctx.strokeStyle = isHiddenByFog ? COLORS.amber : fog.isDense ? '#334155' : borderCol;
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      const textAlpha = Math.max(0.16, 1 - fog.obfuscationAlpha * 0.85);
+      const textAlpha = isHiddenByFog ? 0.1 : Math.max(0.28, 1 - fog.obfuscationAlpha * 0.65);
       ctx.save();
       ctx.globalAlpha = textAlpha;
 
@@ -387,7 +427,7 @@
       ctx.fillText(`MOTOR ${which} VOLTAGE`, boxX + 16, boxY + 24);
       ctx.fillStyle = balanced ? COLORS.greenLight : COLORS.cyanLight;
       ctx.font = 'bold 30px Consolas, monospace';
-      ctx.fillText(`${voltage} V`, boxX + 16, boxY + 62);
+      ctx.fillText(isHiddenByFog ? '?? V' : `${voltage} V`, boxX + 16, boxY + 62);
 
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 10px Consolas, monospace';
@@ -395,7 +435,7 @@
       ctx.fillText('TARGET', boxX + boxW - 16, boxY + 24);
       ctx.fillStyle = COLORS.amberLight;
       ctx.font = 'bold 24px Consolas, monospace';
-      ctx.fillText(`${target} V`, boxX + boxW - 16, boxY + 60);
+      ctx.fillText(isHiddenByFog ? '?? V' : `${target} V`, boxX + boxW - 16, boxY + 60);
 
       // Analog bar inside box
       const barY = boxY + 82;
@@ -408,20 +448,21 @@
       ctx.fill();
       ctx.restore();
 
-      // Localized condensation / fog wisps drifting directly over readout when fog is dense!
-      if (fog.obfuscationAlpha > 0.08) {
+      // Localized condensation / fog wisps drifting directly over hidden readout when fog rises
+      if (isHiddenByFog || fog.obfuscationAlpha > 0.14) {
         ctx.save();
         this._roundRect(ctx, boxX + 1, boxY + 1, boxW - 2, boxH - 2, 9);
         ctx.clip();
 
-        ctx.fillStyle = `rgba(148, 163, 184, ${(fog.obfuscationAlpha * 0.56).toFixed(2)})`;
+        const coverAlpha = isHiddenByFog ? Math.max(0.55, fog.obfuscationAlpha * 0.78) : fog.obfuscationAlpha * 0.35;
+        ctx.fillStyle = `rgba(148, 163, 184, ${coverAlpha.toFixed(2)})`;
         ctx.fillRect(boxX, boxY, boxW, boxH);
 
         for (let m = 0; m < 3; m++) {
           const mx = boxX + ((this.time * (22 + m * 12) + m * 95 + (which === 'B' ? 50 : 0)) % (boxW + 80)) - 40;
           const my = boxY + 32 + m * 24;
           const mist = ctx.createRadialGradient(mx, my, 8, mx, my, 78);
-          mist.addColorStop(0, `rgba(203, 213, 225, ${(fog.obfuscationAlpha * 0.72).toFixed(2)})`);
+          mist.addColorStop(0, `rgba(203, 213, 225, ${Math.min(0.88, coverAlpha + 0.15).toFixed(2)})`);
           mist.addColorStop(1, 'rgba(203, 213, 225, 0)');
           ctx.fillStyle = mist;
           ctx.beginPath();
@@ -429,23 +470,25 @@
           ctx.fill();
         }
 
-        if (fog.isDense) {
-          ctx.fillStyle = '#e2e8f0';
+        if (isHiddenByFog) {
+          ctx.fillStyle = '#f8fafc';
           ctx.font = 'bold 11px Consolas, monospace';
           ctx.textAlign = 'center';
-          ctx.fillText('MIST OBSCURED — CLEAR FOG [SPACE]', boxX + boxW / 2, boxY + boxH - 8);
+          ctx.fillText('HIDDEN BY FOG — CLEAR FOG [SPACE]', boxX + boxW / 2, boxY + boxH - 8);
         }
         ctx.restore();
       }
 
       // Clear status indicator at bottom of card (never obstructed!)
-      ctx.fillStyle = balanced ? COLORS.greenLight : COLORS.mistLight;
+      ctx.fillStyle = isHiddenByFog ? COLORS.amberLight : balanced ? COLORS.greenLight : COLORS.mistLight;
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(
-        balanced
-          ? `MOTOR ${which} IN SAFE RANGE (±${this.level.cfg.TOLERANCE_VOLTS}V)`
-          : `USE POTENTIOMETER TO ALIGN MOTOR ${which}`,
+        isHiddenByFog
+          ? `MOTOR ${which} HIDDEN (CLEAR TO INSPECT)`
+          : balanced
+            ? `MOTOR ${which} IN SAFE RANGE (±${this.level.getCurrentTolerance()}V)`
+            : `USE POTENTIOMETER TO ALIGN MOTOR ${which}`,
         x + w / 2,
         y + h - 42
       );
@@ -464,15 +507,24 @@
       ctx.save();
       this._drawCardShell(ctx, x, y, w, h, borderCol, 14);
 
+      const stage = this.level.getCurrentStage();
       ctx.fillStyle = P.textLight;
       ctx.font = 'bold 16px "Segoe UI", Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('TURBINE EXCITATION & FOG CONTROL', x + w / 2, y + 32);
+      ctx.fillText('FOG NAVIGATION CONTROL', x + w / 2, y + 28);
+
+      ctx.fillStyle = P.textMuted;
+      ctx.font = '11px Consolas, monospace';
+      ctx.fillText(
+        `TASK ${this.level.stageIndex + 1}/${this.level.stages.length}: ${stage.label.toUpperCase()} (±${this.level.getCurrentTolerance()}V)`,
+        x + w / 2,
+        y + 45
+      );
 
       // Central Flywheel Visual
       const fcx = x + w / 2;
-      const fcy = y + 148;
-      const fR = 76;
+      const fcy = y + 116;
+      const fR = 60;
 
       ctx.beginPath();
       ctx.arc(fcx, fcy, fR, 0, Math.PI * 2);
@@ -489,11 +541,11 @@
         ctx.save();
         ctx.rotate((i * Math.PI) / 3);
         ctx.fillStyle = '#334155';
-        ctx.fillRect(-5, -fR + 10, 10, fR - 22);
+        ctx.fillRect(-4, -fR + 8, 8, fR - 18);
         ctx.restore();
       }
       ctx.beginPath();
-      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
       ctx.fillStyle = '#0f172a';
       ctx.fill();
       ctx.lineWidth = 2.5;
@@ -502,8 +554,8 @@
       ctx.restore();
 
       ctx.fillStyle = COLORS.cyanLight;
-      ctx.font = 'bold 12px Consolas, monospace';
-      ctx.fillText(`TOTAL: ${this.level.totalVoltage} V`, fcx, y + 250);
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.fillText(`TOTAL BUS: ${this.level.totalVoltage} V`, fcx, y + 196);
 
       // Essential Potentiometer Slider (100% readable above fog)
       const tr = this.sliderTrack;
@@ -544,14 +596,83 @@
       ctx.textAlign = 'center';
       ctx.fillText('KEYS: A/D OR ←/→', x + w / 2, this.minusBtn.y + 21);
 
+      // Hold-to-Lock Progress Bar
+      const lockX = x + 30;
+      const lockY = y + 294;
+      const lockW = w - 60;
+      const lockH = 22;
+      const holdPct = this.level.getHoldProgress();
+      ctx.fillStyle = '#090e14';
+      this._roundRect(ctx, lockX, lockY, lockW, lockH, 5);
+      ctx.fill();
+      ctx.strokeStyle = balanced ? COLORS.green : '#334155';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      if (holdPct > 0) {
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.35)';
+        this._roundRect(ctx, lockX + 2, lockY + 2, (lockW - 4) * holdPct, lockH - 4, 3);
+        ctx.fill();
+      }
+      ctx.fillStyle = balanced ? COLORS.greenLight : P.textMuted;
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        balanced ? `TARGET BALANCED — LOCKING ${Math.round(holdPct * 100)}%` : 'HOLD IN RANGE OR CLICK LOCK [ENTER]',
+        x + w / 2,
+        lockY + 15
+      );
+
+      // Limited Fog-Clearing Energy Meter
+      const ceX = x + 30;
+      const ceY = y + 324;
+      const ceW = w - 60;
+      const ceH = 26;
+      const energyPct = fog.energyPct ?? 100;
+      const lowEnergy = Boolean(fog.lowEnergy);
+      ctx.fillStyle = '#090e14';
+      this._roundRect(ctx, ceX, ceY, ceW, ceH, 6);
+      ctx.fill();
+      ctx.strokeStyle = lowEnergy ? COLORS.amber : '#2e4452';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = lowEnergy ? 'rgba(245, 158, 11, 0.35)' : 'rgba(56, 189, 248, 0.28)';
+      this._roundRect(ctx, ceX + 2, ceY + 2, Math.max(0, ((ceW - 4) * energyPct) / 100), ceH - 4, 4);
+      ctx.fill();
+
+      ctx.fillStyle = lowEnergy ? COLORS.amberLight : COLORS.cyanLight;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`PURGE ENERGY: ${energyPct}%`, ceX + 10, ceY + 17);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = lowEnergy ? COLORS.redLight : P.textMuted;
+      ctx.fillText(lowEnergy ? '⚠ LOW ENERGY' : `COST: ${fog.clearCost}%`, ceX + ceW - 10, ceY + 17);
+
+      // Submit Voltage Lock Button
+      const sb = this.submitBtn;
+      const sbHover = this.hoveredButton === 'submit';
+      ctx.fillStyle = balanced ? (sbHover ? '#166534' : '#0c3b23') : (sbHover ? '#334155' : '#0f172a');
+      this._roundRect(ctx, sb.x, sb.y, sb.w, sb.h, 8);
+      ctx.fill();
+      ctx.strokeStyle = balanced ? COLORS.green : '#64748b';
+      ctx.lineWidth = sbHover || balanced ? 2 : 1.4;
+      ctx.stroke();
+      ctx.fillStyle = balanced ? COLORS.greenLight : P.textLight;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('✓ LOCK [ENTER]', sb.x + sb.w / 2, sb.y + sb.h / 2);
+      ctx.textBaseline = 'alphabetic';
+
       // Emergency Fog Clearing Mechanism Button
       const cb = this.clearFogBtn;
       const cbHover = this.hoveredButton === 'clearFog';
       const cbLabel = fog.clearingActive
-        ? `💨 CLEARING FOG (${fog.clearTimer.toFixed(1)}s)`
-        : !fog.clearReady
-          ? `FOG PURGE COOLDOWN (${fog.cooldownTimer.toFixed(1)}s)`
-          : '💨 EMERGENCY FOG CLEAR [SPACE]';
+        ? `CLEARING (${fog.clearTimer.toFixed(1)}s)`
+        : !fog.hasEnoughEnergy
+          ? `LOW ENERGY (${energyPct}%)`
+          : !fog.clearReady
+            ? `COOLDOWN (${fog.cooldownTimer.toFixed(1)}s)`
+            : '💨 CLEAR FOG [SPACE]';
 
       ctx.fillStyle = fog.clearingActive
         ? 'rgba(56, 189, 248, 0.34)'
@@ -567,11 +688,20 @@
       ctx.stroke();
 
       ctx.fillStyle = fog.clearingActive || fog.clearReady ? '#f0f9ff' : P.textMuted;
-      ctx.font = 'bold 12px Consolas, monospace';
+      ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(cbLabel, cb.x + cb.w / 2, cb.y + cb.h / 2);
       ctx.textBaseline = 'alphabetic';
+
+      ctx.fillStyle = P.textMuted;
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        `WRONG LOCKS: ${this.level.failedAttempts}  •  FOG OVERRUNS: ${this.level.fogOverruns}`,
+        x + w / 2,
+        y + 422
+      );
 
       ctx.restore();
     }
@@ -587,14 +717,15 @@
       const bx = (DynamoGame.CONFIG.LOGICAL_WIDTH - bw) / 2;
       const by = 80;
 
-      ctx.fillStyle = '#0c4a6e';
+      const tone = this.level.bannerTone || 'info';
+      ctx.fillStyle = tone === 'success' ? '#064e3b' : tone === 'danger' ? '#450a0a' : '#0c4a6e';
       this._roundRect(ctx, bx, by, bw, bh, 8);
       ctx.fill();
-      ctx.strokeStyle = COLORS.cyan;
+      ctx.strokeStyle = tone === 'success' ? COLORS.green : tone === 'danger' ? COLORS.red : COLORS.cyan;
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      ctx.fillStyle = '#f0f9ff';
+      ctx.fillStyle = tone === 'success' ? '#ecfdf5' : tone === 'danger' ? '#fee2e2' : '#f0f9ff';
       ctx.textAlign = 'center';
       ctx.fillText(this.level.bannerText, bx + bw / 2, by + 24, bw - 28);
       ctx.restore();
@@ -612,17 +743,17 @@
       ctx.fillStyle = COLORS.cyanLight;
       ctx.font = 'bold 13px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('LEVEL 3 GUIDE // FOGGY TURBINE & EMERGENCY FOG CLEARING', bx + 20, by + 26);
+      ctx.fillText('LEVEL 3 GUIDE // FOG NAVIGATION CHALLENGE (5 TASKS)', bx + 20, by + 26);
 
       ctx.fillStyle = P.textLight;
       ctx.font = '14px "Segoe UI", Arial, sans-serif';
       ctx.fillText(
-        '1. Subterranean spillway fog swells dynamically, partially obscuring Motor A & B voltage digits above 50% density.',
+        '1. Mist surges dynamically & hides voltage targets (?? V). Press [SPACE] or CLEAR FOG using your limited Purge Energy to reveal targets.',
         bx + 20,
         by + 52
       );
       ctx.fillText(
-        '2. Press [SPACE] or click EMERGENCY FOG CLEAR to vent the chamber for 3.2s, restoring full visibility before balancing with A/D or ←/→.',
+        '2. Align potentiometer with A/D or ←/→ and hold or press [ENTER] to lock calibration across 5 tasks while avoiding dangerous fog!',
         bx + 20,
         by + 74
       );
