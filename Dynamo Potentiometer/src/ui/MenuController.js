@@ -108,23 +108,36 @@
       const visPct = fog.visibilityPct ?? 100;
 
       if (this.els.hudStatusLed) {
-        this.els.hudStatusLed.classList.toggle('status-led--green', balanced && !fog.isCritical);
-        this.els.hudStatusLed.classList.toggle('status-led--amber', (!balanced && !fog.isCritical) || (fog.isDense && !fog.isCritical));
-        this.els.hudStatusLed.classList.toggle('status-led--red', Boolean(fog.isCritical));
+        this.els.hudStatusLed.classList.toggle('status-led--green', balanced && !fog.isCritical && !fog.heavySurgeActive);
+        this.els.hudStatusLed.classList.toggle(
+          'status-led--amber',
+          (!balanced && !fog.isCritical && !fog.heavySurgeActive) ||
+            (fog.isDense && !fog.isCritical && !fog.heavySurgeActive) ||
+            Boolean(fog.surgeWarningActive)
+        );
+        this.els.hudStatusLed.classList.toggle('status-led--red', Boolean(fog.isCritical || fog.heavySurgeActive));
       }
 
       if (this.els.hudStatusText) {
-        this.els.hudStatusText.classList.toggle('hud-status-text--balanced', balanced && !fog.isDense);
-        this.els.hudStatusText.classList.toggle('hud-status-text--warning', !balanced || Boolean(fog.isDense));
+        this.els.hudStatusText.classList.toggle('hud-status-text--balanced', balanced && !fog.isDense && !fog.heavySurgeActive);
+        this.els.hudStatusText.classList.toggle(
+          'hud-status-text--warning',
+          !balanced || Boolean(fog.isDense) || Boolean(fog.heavySurgeActive) || Boolean(fog.surgeWarningActive)
+        );
+        const fluct = telemetry.fluctuationVolts || 0;
         const fogLabel = fog.clearingActive
           ? 'CLEARING FOG'
-          : fog.isCritical
-            ? 'CRITICAL FOG'
-            : fog.isDense
-              ? 'DENSE MIST'
-              : balanced
-                ? 'ALIGNED'
-                : 'ADJUSTING';
+          : fog.heavySurgeActive
+            ? `SURGE (${fluct >= 0 ? '+' : ''}${fluct}V)`
+            : fog.surgeWarningActive
+              ? `SURGE WARN (${Math.ceil(fog.surgeWarningTimer)}s)`
+              : fog.isCritical
+                ? 'CRITICAL FOG'
+                : fog.isDense
+                  ? 'DENSE MIST'
+                  : balanced
+                    ? 'ALIGNED'
+                    : 'ADJUSTING';
         this.els.hudStatusText.textContent = `A: ${telemetry.voltageA}V | B: ${telemetry.voltageB}V — ${fogLabel}`;
       }
 
@@ -160,16 +173,22 @@
       }
 
       if (this.els.hudSurgePill && this.els.hudSurgeText) {
-        const showAlert = Boolean(fog.clearingActive || fog.isCritical || fog.lowEnergy);
+        const showAlert = Boolean(
+          fog.clearingActive || fog.heavySurgeActive || fog.surgeWarningActive || fog.isCritical || fog.lowEnergy
+        );
         this.els.hudSurgePill.classList.toggle('hidden', !showAlert);
         if (showAlert) {
           this.els.hudSurgePill.classList.toggle('hud-surge--warning', !fog.clearingActive);
           this.els.hudSurgePill.classList.toggle('hud-surge--active', Boolean(fog.clearingActive));
           this.els.hudSurgeText.textContent = fog.clearingActive
             ? `PURGE ${fog.clearTimer.toFixed(1)}s`
-            : fog.isCritical
-              ? `DANGER FOG ${fog.fogPct}%`
-              : `LOW PURGE ${fog.energyPct}%`;
+            : fog.heavySurgeActive
+              ? `HEAVY SURGE ${fog.fogPct}%`
+              : fog.surgeWarningActive
+                ? `SURGE IN ${Math.ceil(fog.surgeWarningTimer)}s`
+                : fog.isCritical
+                  ? `DANGER FOG ${fog.fogPct}%`
+                  : `LOW PURGE ${fog.energyPct}%`;
         }
       }
     }
@@ -399,7 +418,7 @@
           remaining > 0 ? `${remaining} Sectors Offline` : 'All Sectors Unlocked';
       }
       if (this.els.menuUnlockedFooter) {
-        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 17 READY`;
+        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 18 READY`;
       }
     }
   }

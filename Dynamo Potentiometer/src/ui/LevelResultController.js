@@ -143,11 +143,12 @@
 
       if (this.els.subtitle) {
         if (isFoggyWin) {
+          const surges = summary.quickRecoveriesCount ?? 0;
           this.els.subtitle.textContent =
-            `All ${summary.totalStages ?? 5} Foggy Turbine calibration tasks cleared (+${summary.timeBonus ?? 0} time bonus, +${summary.energyBonus ?? 0} purge energy bonus).`;
+            `All ${summary.totalStages ?? 5} Fog Emergency Recovery tasks cleared (+${summary.recoveryBonusTotal ?? 0} recovery bonus across ${surges} surge${surges === 1 ? '' : 's'}, +${summary.timeBonus ?? 0} time, +${summary.energyBonus ?? 0} energy).`;
         } else if (outcome === 'foggyTimedOut') {
           this.els.subtitle.textContent =
-            `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} calibration tasks before the timer expired. Retry to conquer the mist!`;
+            `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} emergency recovery tasks before timer expired. Manage purge energy and retry!`;
         } else if (isTwinWin) {
           const safeTasks = summary.noOverloadStages ?? 10;
           const totalTasks = (summary.totalStages ?? 5) + (summary.finalTotalStages ?? 5);

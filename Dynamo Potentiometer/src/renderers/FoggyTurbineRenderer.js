@@ -314,26 +314,55 @@
 
       // 3. Vault Danger & Status Card
       const balanced = this.level.isBalanced();
-      const warnCol = fog.isCritical ? COLORS.red : fog.lowEnergy ? COLORS.amber : balanced ? COLORS.green : COLORS.amber;
+      const surgeDanger = Boolean(fog.heavySurgeActive || fog.surgeWarningActive);
+      const warnCol =
+        fog.isCritical || fog.heavySurgeActive
+          ? COLORS.red
+          : fog.surgeWarningActive || fog.lowEnergy
+            ? COLORS.amber
+            : balanced
+              ? COLORS.green
+              : COLORS.amber;
       this._drawCardShell(ctx, 784, 16, 252, 58, warnCol);
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(fog.isCritical ? '⚠ CRITICAL ALERT' : 'VAULT STATUS', 800, 35);
-      ctx.fillStyle = fog.isCritical ? COLORS.redLight : balanced ? COLORS.greenLight : COLORS.amberLight;
+      ctx.fillText(
+        fog.heavySurgeActive
+          ? '⚡ HEAVY FOG SURGE'
+          : fog.surgeWarningActive
+            ? '⚠ SURGE WARNING'
+            : fog.isCritical
+              ? '⚠ CRITICAL ALERT'
+              : 'VAULT STATUS',
+        800,
+        35
+      );
+      ctx.fillStyle =
+        fog.isCritical || fog.heavySurgeActive
+          ? COLORS.redLight
+          : surgeDanger
+            ? COLORS.amberLight
+            : balanced
+              ? COLORS.greenLight
+              : COLORS.amberLight;
       ctx.font = 'bold 16px Consolas, monospace';
       ctx.fillText(
         fog.clearingActive
           ? 'CLEARING MIST...'
-          : fog.isCritical
-            ? 'DANGEROUS FOG!'
-            : fog.lowEnergy
-              ? 'LOW PURGE PWR!'
-              : fog.readoutsHidden
-                ? 'TARGETS HIDDEN'
-                : balanced
-                  ? 'TARGET ALIGNED'
-                  : 'ADJUST VOLTAGE',
+          : fog.heavySurgeActive
+            ? `SURGE! FLUCT ${this.level.fluctuationVolts >= 0 ? '+' : ''}${this.level.fluctuationVolts}V`
+            : fog.surgeWarningActive
+              ? `HEAVY FOG IN ${Math.ceil(fog.surgeWarningTimer)}s`
+              : fog.isCritical
+                ? 'DANGEROUS FOG!'
+                : fog.lowEnergy
+                  ? 'LOW PURGE PWR!'
+                  : fog.readoutsHidden
+                    ? 'TARGETS HIDDEN'
+                    : balanced
+                      ? 'TARGET ALIGNED'
+                      : 'ADJUST VOLTAGE',
         800,
         59
       );
@@ -542,8 +571,8 @@
 
       // Central Flywheel Visual
       const fcx = x + w / 2;
-      const fcy = y + 116;
-      const fR = 60;
+      const fcy = y + 110;
+      const fR = 54;
 
       ctx.beginPath();
       ctx.arc(fcx, fcy, fR, 0, Math.PI * 2);
@@ -572,9 +601,17 @@
       ctx.stroke();
       ctx.restore();
 
-      ctx.fillStyle = COLORS.cyanLight;
+      const fluct = this.level.fluctuationVolts || 0;
+      ctx.fillStyle = fluct !== 0 ? COLORS.amberLight : COLORS.cyanLight;
       ctx.font = 'bold 11px Consolas, monospace';
-      ctx.fillText(`TOTAL BUS: ${this.level.totalVoltage} V`, fcx, y + 196);
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        fluct !== 0
+          ? `⚡ SURGE FLUCTUATION: ${fluct >= 0 ? '+' : ''}${fluct}V (BUS ${this.level.totalVoltage}V)`
+          : `TOTAL BUS: ${this.level.totalVoltage} V  •  RECOVERIES: ${this.level.quickRecoveriesCount}`,
+        fcx,
+        y + 183
+      );
 
       // Essential Potentiometer Slider (100% readable above fog)
       const tr = this.sliderTrack;
@@ -717,7 +754,7 @@
       ctx.font = 'bold 10px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(
-        `WRONG LOCKS: ${this.level.failedAttempts}  •  FOG OVERRUNS: ${this.level.fogOverruns}`,
+        `RECOVERIES: ${this.level.quickRecoveriesCount} (+${this.level.recoveryBonusTotal}) • FAILS: ${this.level.failedAttempts} • OVERRUNS: ${this.level.fogOverruns}`,
         x + w / 2,
         y + 422
       );

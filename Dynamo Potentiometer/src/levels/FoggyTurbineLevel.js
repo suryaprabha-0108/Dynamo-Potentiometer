@@ -48,8 +48,13 @@
       this.accuracyBonusTotal = 0;
       this.energyBonusTotal = 0;
       this.timeBonus = 0;
+      this.recoveryBonusTotal = 0;
+      this.quickRecoveriesCount = 0;
       this.failedAttempts = 0;
       this.fogOverruns = 0;
+      this.fluctuationVolts = 0;
+      this.baseVoltageA = this.cfg.DEFAULT_VOLTAGE_A;
+      this._fluctuationClock = 0;
 
       this.introOpen = true;
       this.tutorialVisible = true;
@@ -126,26 +131,60 @@
       this.setSliderRatio(targetRatio);
     }
 
+    triggerHeavyFogWarning() {
+      if (this.status !== 'playing') return false;
+      this.fogSystem.triggerHeavyFogWarning();
+      this.fogState = this.fogSystem.getSnapshot();
+      this.audio.playFogWarningBeep();
+      this.bannerText = 'WARNING: SUDDEN HEAVY FOG SURGE INCOMING — PREPARE RECOVERY!';
+      this.bannerTone = 'danger';
+      this.bannerTimer = 2.4;
+      this.eventBus.emit('foggy:telemetryUpdated', this.getTelemetrySnapshot());
+      return true;
+    }
+
     triggerFogClear() {
       if (this.status !== 'playing') return false;
-      const result = this.fogSystem.triggerClearWithResult();
+      const stage = this.getCurrentStage();
+      const result = this.fogSystem.triggerClearWithResult(stage);
       this.fogState = this.fogSystem.getSnapshot();
 
       if (!result.activated) {
         if (result.reason === 'lowEnergy') {
           this.audio.playSurgeFailTone();
-          this.bannerText = `LOW PURGE ENERGY (${this.fogState.energyPct}%) — WAIT FOR RECHARGE!`;
+          this.bannerText = `LOW PURGE ENERGY (${this.fogState.energyPct}%) — MANAGE POWER OR ADJUST SLIDER!`;
           this.bannerTone = 'danger';
-          this.bannerTimer = 1.9;
+          this.bannerTimer = 2.1;
           this.eventBus.emit('foggy:telemetryUpdated', this.getTelemetrySnapshot());
         }
         return false;
       }
 
-      this.audio.playFogClearSound();
-      this.bannerText = `FOG PURGE ACTIVE (-${this.fogState.clearCost}% ENERGY) — TARGETS REVEALED!`;
-      this.bannerTone = 'info';
-      this.bannerTimer = 2.1;
+      this.fluctuationVolts = 0;
+      this._syncVoltages();
+
+      if (result.clearedHeavySurge || result.clearedWarning) {
+        const surgeDur = this.cfg.FOG.SURGE_DURATION_SEC ?? 7.5;
+        const speedRatio = Math.max(0, Math.min(1, 1 - (result.elapsedAtClear ?? 0) / surgeDur));
+        const quickBonus =
+          (this.cfg.QUICK_RECOVERY_BASE ?? 80) +
+          Math.round((this.cfg.QUICK_RECOVERY_SPEED_BONUS ?? 70) * speedRatio);
+        this.score += quickBonus;
+        this.recoveryBonusTotal += quickBonus;
+        this.quickRecoveriesCount += 1;
+        const bestRes = this.storage.saveBestScore(3, this.score);
+        this.bestScore = bestRes.bestScore;
+        this.audio.playRecoveryChime();
+        this.bannerText = `QUICK RECOVERY! HEAVY FOG SURGE CLEARED (+${quickBonus} PTS)!`;
+        this.bannerTone = 'success';
+        this.bannerTimer = 2.4;
+      } else {
+        this.audio.playFogClearSound();
+        this.bannerText = `FOG PURGE ACTIVE (-${this.fogState.clearCost}% ENERGY) — TARGETS REVEALED!`;
+        this.bannerTone = 'info';
+        this.bannerTimer = 2.1;
+      }
+
       this.eventBus.emit('foggy:telemetryUpdated', this.getTelemetrySnapshot());
       return true;
     }
@@ -180,10 +219,30 @@
       this.tutorialVisible = !this.tutorialVisible;
     }
 
+    _computeFluctuationVolts(stage) {
+      const trig = this.cfg.FOG.FLUCTUATION_TRIGGER_DENSITY ?? 0.74;
+      const isFluctuating =
+        Boolean(this.fogState?.heavySurgeActive) ||
+        (!this.fogState?.clearingActive && (this.fogState?.fogDensity ?? 0) >= trig);
+      if (!isFluctuating) {
+        return 0;
+      }
+      const amp = stage?.fluctuationAmp ?? 6;
+      const wave = Math.sin(this._fluctuationClock * 1.65 + 0.85);
+      let shift = Math.round(wave * amp);
+      const minShift = Math.min(amp, Math.max(4, Math.round(amp * 0.6)));
+      if (Math.abs(shift) < minShift) {
+        shift = (wave >= 0 ? 1 : -1) * minShift;
+      }
+      return shift;
+    }
+
     _syncVoltages() {
       const dist = this.calibrationSystem.distributeVoltage(this.sliderRatio);
-      this.voltageA = dist.voltageA;
-      this.voltageB = dist.voltageB;
+      this.baseVoltageA = dist.voltageA;
+      const effectiveA = Math.max(0, Math.min(this.totalVoltage, dist.voltageA + this.fluctuationVolts));
+      this.voltageA = effectiveA;
+      this.voltageB = this.totalVoltage - effectiveA;
       this.calibration = this.calibrationSystem.evaluate(
         this.voltageA,
         this.voltageB,
@@ -215,6 +274,9 @@
         lowTimeWarning: this.isLowTimeWarning(),
         failedAttempts: this.failedAttempts,
         fogOverruns: this.fogOverruns,
+        fluctuationVolts: this.fluctuationVolts,
+        quickRecoveriesCount: this.quickRecoveriesCount,
+        recoveryBonusTotal: this.recoveryBonusTotal,
         status: this.status,
       };
     }
@@ -225,6 +287,13 @@
 
     getDirectionHint() {
       const stage = this.getCurrentStage();
+      if (this.fogState.heavySurgeActive) {
+        const sign = this.fluctuationVolts >= 0 ? '+' : '';
+        return `HEAVY FOG SURGE (${sign}${this.fluctuationVolts}V FLUCTUATION)! Counter with slider or CLEAR FOG [SPACE]!`;
+      }
+      if (this.fogState.surgeWarningActive) {
+        return `HEAVY FOG WARNING (${Math.ceil(this.fogState.surgeWarningTimer)}s)! Prepare potentiometer or purge mist!`;
+      }
       if (this.fogState.isCritical) {
         return `DANGEROUS FOG (${this.fogState.fogPct}%)! Trigger CLEAR FOG [SPACE] before overrun penalty!`;
       }
@@ -281,12 +350,40 @@
       const fogEvents = this.fogSystem.update(dt, stage);
       this.fogState = this.fogSystem.getSnapshot();
 
-      if (fogEvents.enteredCritical && this._warnAudioCooldown === 0) {
+      // Update heavy-fog voltage fluctuation dynamically
+      if (this.fogState.heavySurgeActive || (!this.fogState.clearingActive && this.fogState.fogDensity >= (this.cfg.FOG.FLUCTUATION_TRIGGER_DENSITY ?? 0.74))) {
+        this._fluctuationClock += dt;
+      }
+      const nextFluct = this._computeFluctuationVolts(stage);
+      const fluctChanged = nextFluct !== this.fluctuationVolts;
+      if (fluctChanged) {
+        this.fluctuationVolts = nextFluct;
+        this._syncVoltages();
+      }
+
+      if (fogEvents.surgeWarningStarted) {
+        this.audio.playFogWarningBeep();
+        this._warnAudioCooldown = 2.5;
+        this.bannerText = `WARNING: HEAVY FOG SURGE IN ${Math.ceil(this.fogState.surgeWarningTimer)}s — CHECK ENERGY & SLIDER!`;
+        this.bannerTone = 'danger';
+        this.bannerTimer = 2.1;
+      } else if (fogEvents.heavySurgeStarted) {
+        this.audio.playFogWarningBeep();
+        this._warnAudioCooldown = 3.2;
+        const sign = this.fluctuationVolts >= 0 ? '+' : '';
+        this.bannerText = `HEAVY FOG SURGE! VOLTAGE FLUCTUATING (${sign}${this.fluctuationVolts}V) — RESTORE BALANCE!`;
+        this.bannerTone = 'danger';
+        this.bannerTimer = 2.5;
+      } else if (fogEvents.enteredCritical && this._warnAudioCooldown === 0) {
         this.audio.playFogWarningBeep();
         this._warnAudioCooldown = 3.5;
         this.bannerText = `DANGER: CRITICAL FOG (${this.fogState.fogPct}%) — CLEAR IMMEDIATELY [SPACE]!`;
         this.bannerTone = 'danger';
         this.bannerTimer = 2.4;
+      } else if (fogEvents.heavySurgeEnded) {
+        this.bannerText = 'HEAVY FOG SURGE SUBSIDED — REMAIN STEADY';
+        this.bannerTone = 'info';
+        this.bannerTimer = 1.9;
       } else if (fogEvents.clearingEnded) {
         this.bannerText = 'FOG PURGE COMPLETE — MIST REFORMING GRADUALLY';
         this.bannerTone = 'info';
@@ -324,6 +421,8 @@
         prevFog.status !== this.fogState.status ||
         prevFog.energyPct !== this.fogState.energyPct ||
         prevFog.clearingActive !== this.fogState.clearingActive ||
+        prevFog.surgePhase !== this.fogState.surgePhase ||
+        fluctChanged ||
         Math.ceil(prevFog.cooldownTimer) !== Math.ceil(this.fogState.cooldownTimer) ||
         secChanged
       ) {
@@ -362,7 +461,13 @@
         this.cfg.STAGE_ACCURACY_BONUS ?? 150,
         this.calibration?.maxError ?? 0
       );
-      const awarded = scoreRes.totalStageScore;
+      const clearedUnderSurge = Boolean(this.fogState?.heavySurgeActive || this.fluctuationVolts !== 0);
+      const manualRecoveryBonus = clearedUnderSurge ? (this.cfg.MANUAL_RECOVERY_BONUS ?? 70) : 0;
+      if (manualRecoveryBonus > 0) {
+        this.recoveryBonusTotal += manualRecoveryBonus;
+        this.quickRecoveriesCount += 1;
+      }
+      const awarded = scoreRes.totalStageScore + manualRecoveryBonus;
       this.score += awarded;
       this.accuracyBonusTotal += scoreRes.accuracyBonus;
       this.accuracySamples.push(scoreRes.precisionPct);
@@ -397,7 +502,7 @@
           lastScore: this.score,
         });
 
-        this.bannerText = `SUCCESS! ALL ${this.stages.length} CALIBRATION TASKS COMPLETE!`;
+        this.bannerText = `SUCCESS! ALL ${this.stages.length} RECOVERY TASKS COMPLETE!`;
         this.bannerTone = 'success';
         this.bannerTimer = 2.4;
         this.audio.playVictoryFanfare();
@@ -409,6 +514,8 @@
           averageAccuracyPct: avgAccuracy,
           energyBonus,
           timeBonus: remTimeBonus,
+          recoveryBonusTotal: this.recoveryBonusTotal,
+          quickRecoveriesCount: this.quickRecoveriesCount,
           failedAttempts: this.failedAttempts,
           fogOverruns: this.fogOverruns,
           completionTimeSec: Math.round(this.elapsedTime),
@@ -416,12 +523,17 @@
           totalStages: this.stages.length,
         });
       } else {
-        this.bannerText = `SUCCESS: TASK ${clearedNum}/${this.stages.length} BALANCED! +${awarded} PTS`;
+        this.bannerText = clearedUnderSurge
+          ? `SURGE RECOVERY LOCKED! TASK ${clearedNum}/${this.stages.length} (+${awarded} PTS)`
+          : `SUCCESS: TASK ${clearedNum}/${this.stages.length} BALANCED! +${awarded} PTS`;
         this.bannerTone = 'success';
         this.bannerTimer = 2.2;
         this.audio.playRecoveryChime();
         this.stageIndex += 1;
         this._applyStageTargets();
+        this.fluctuationVolts = 0;
+        this.fogSystem.resetStageSurge(this.getCurrentStage());
+        this.fogState = this.fogSystem.getSnapshot();
         this._syncVoltages();
       }
     }
