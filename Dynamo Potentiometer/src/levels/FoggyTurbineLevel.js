@@ -50,11 +50,23 @@
       this.timeBonus = 0;
       this.recoveryBonusTotal = 0;
       this.quickRecoveriesCount = 0;
+      this.stabilityBonusTotal = 0;
       this.failedAttempts = 0;
       this.fogOverruns = 0;
       this.fluctuationVolts = 0;
+      this.randomFluctVolts = 0;
+      this.randomFluctTimer = 3.6;
+      this.randomFluctHold = 0;
       this.baseVoltageA = this.cfg.DEFAULT_VOLTAGE_A;
       this._fluctuationClock = 0;
+
+      const stabCfg = this.cfg.STABILITY || {};
+      this.turbineStability = stabCfg.INITIAL ?? 100;
+      this.stabilityStatus = 'stable'; // 'stable' | 'warning' | 'critical' | 'collapsed'
+      this.vibrationIntensity = 0;
+      this._stageStabAccum = this.turbineStability;
+      this._stageStabTime = 0;
+      this.failureReason = null;
 
       this.introOpen = true;
       this.tutorialVisible = true;
@@ -161,6 +173,8 @@
       }
 
       this.fluctuationVolts = 0;
+      this.randomFluctVolts = 0;
+      this.randomFluctHold = 0;
       this._syncVoltages();
 
       if (result.clearedHeavySurge || result.clearedWarning) {
@@ -219,22 +233,51 @@
       this.tutorialVisible = !this.tutorialVisible;
     }
 
+    /**
+     * Trigger a random intake voltage fluctuation spike during gameplay.
+     * @param {number} [forcedDeltaVolts]
+     */
+    triggerRandomFluctuation(forcedDeltaVolts) {
+      if (this.status !== 'playing') return false;
+      const stage = this.getCurrentStage();
+      const amp = stage?.fluctuationAmp ?? 6;
+      const sign = forcedDeltaVolts
+        ? Math.sign(forcedDeltaVolts)
+        : Math.random() < 0.5
+          ? -1
+          : 1;
+      const mag = forcedDeltaVolts
+        ? Math.abs(Math.round(forcedDeltaVolts))
+        : Math.max(3, Math.round(amp * (0.6 + Math.random() * 0.4)));
+      this.randomFluctVolts = sign * mag;
+      this.randomFluctHold = this.cfg.FLUCTUATION_RANDOM_HOLD_SEC ?? 2.8;
+      this.fluctuationVolts = this._computeFluctuationVolts(stage);
+      this._syncVoltages();
+      this.audio.playFogWarningBeep();
+      const s = this.fluctuationVolts >= 0 ? '+' : '';
+      this.bannerText = `VOLTAGE FLUCTUATION (${s}${this.fluctuationVolts}V) — ADJUST POTENTIOMETER!`;
+      this.bannerTone = 'danger';
+      this.bannerTimer = 2.1;
+      this.eventBus.emit('foggy:telemetryUpdated', this.getTelemetrySnapshot());
+      return true;
+    }
+
     _computeFluctuationVolts(stage) {
       const trig = this.cfg.FOG.FLUCTUATION_TRIGGER_DENSITY ?? 0.74;
-      const isFluctuating =
+      const heavyFluct =
         Boolean(this.fogState?.heavySurgeActive) ||
         (!this.fogState?.clearingActive && (this.fogState?.fogDensity ?? 0) >= trig);
-      if (!isFluctuating) {
-        return 0;
+      if (heavyFluct) {
+        const amp = stage?.fluctuationAmp ?? 6;
+        const wave = Math.sin(this._fluctuationClock * 1.65 + 0.85);
+        let shift = Math.round(wave * amp);
+        const minShift = Math.min(amp, Math.max(4, Math.round(amp * 0.6)));
+        if (Math.abs(shift) < minShift) {
+          shift = (wave >= 0 ? 1 : -1) * minShift;
+        }
+        return shift;
       }
-      const amp = stage?.fluctuationAmp ?? 6;
-      const wave = Math.sin(this._fluctuationClock * 1.65 + 0.85);
-      let shift = Math.round(wave * amp);
-      const minShift = Math.min(amp, Math.max(4, Math.round(amp * 0.6)));
-      if (Math.abs(shift) < minShift) {
-        shift = (wave >= 0 ? 1 : -1) * minShift;
-      }
-      return shift;
+      return this.randomFluctHold > 0 ? this.randomFluctVolts : 0;
     }
 
     _syncVoltages() {
@@ -277,6 +320,12 @@
         fluctuationVolts: this.fluctuationVolts,
         quickRecoveriesCount: this.quickRecoveriesCount,
         recoveryBonusTotal: this.recoveryBonusTotal,
+        stabilityBonusTotal: this.stabilityBonusTotal,
+        turbineStability: this.turbineStability,
+        turbineStabilityPct: Math.round(this.turbineStability),
+        stabilityStatus: this.stabilityStatus,
+        vibrationIntensity: this.vibrationIntensity,
+        failureReason: this.failureReason,
         status: this.status,
       };
     }
@@ -287,6 +336,12 @@
 
     getDirectionHint() {
       const stage = this.getCurrentStage();
+      if (this.stabilityStatus === 'critical') {
+        return `CRITICAL TURBINE VIBRATION (${Math.round(this.turbineStability)}%)! Adjust potentiometer immediately or turbine will trip!`;
+      }
+      if (this.stabilityStatus === 'warning') {
+        return `LOW TURBINE STABILITY (${Math.round(this.turbineStability)}%)! Align voltage within ±${this.getCurrentTolerance()}V to stabilize!`;
+      }
       if (this.fogState.heavySurgeActive) {
         const sign = this.fluctuationVolts >= 0 ? '+' : '';
         return `HEAVY FOG SURGE (${sign}${this.fluctuationVolts}V FLUCTUATION)! Counter with slider or CLEAR FOG [SPACE]!`;
@@ -350,7 +405,22 @@
       const fogEvents = this.fogSystem.update(dt, stage);
       this.fogState = this.fogSystem.getSnapshot();
 
-      // Update heavy-fog voltage fluctuation dynamically
+      // Update random & heavy-fog voltage fluctuations dynamically
+      if (this.randomFluctHold > 0) {
+        this.randomFluctHold = Math.max(0, this.randomFluctHold - dt);
+        if (this.randomFluctHold === 0) {
+          this.randomFluctVolts = 0;
+        }
+      } else if (!this.fogState.clearingActive && !this.fogState.heavySurgeActive) {
+        this.randomFluctTimer = Math.max(0, this.randomFluctTimer - dt);
+        if (this.randomFluctTimer === 0) {
+          const minInt = this.cfg.FLUCTUATION_RANDOM_INTERVAL_MIN ?? 3.4;
+          const maxInt = this.cfg.FLUCTUATION_RANDOM_INTERVAL_MAX ?? 5.4;
+          this.randomFluctTimer = minInt + Math.random() * (maxInt - minInt);
+          this.triggerRandomFluctuation();
+        }
+      }
+
       if (this.fogState.heavySurgeActive || (!this.fogState.clearingActive && this.fogState.fogDensity >= (this.cfg.FOG.FLUCTUATION_TRIGGER_DENSITY ?? 0.74))) {
         this._fluctuationClock += dt;
       }
@@ -359,6 +429,78 @@
       if (fluctChanged) {
         this.fluctuationVolts = nextFluct;
         this._syncVoltages();
+      }
+
+      // Update Turbine Stability according to voltage accuracy & heavy fog difficulty
+      const prevStabPct = Math.round(this.turbineStability);
+      const prevStabStatus = this.stabilityStatus;
+      const stabCfg = this.cfg.STABILITY || {};
+      const err = this.calibration?.maxError ?? 0;
+      const tol = this.getCurrentTolerance();
+      const isHeavyFog = Boolean(this.fogState.heavySurgeActive || this.fogState.isCritical);
+      const isDenseFog = Boolean(this.fogState.isDense);
+      const stageDrag = stage?.fogDragMult ?? 1.0;
+
+      if (this.isBalanced()) {
+        const accFactor = Math.max(0.55, 1 - err / Math.max(1, tol * 3));
+        const fogRecMult = isHeavyFog
+          ? (stabCfg.HEAVY_FOG_RECOVERY_MULT ?? 0.42)
+          : isDenseFog
+            ? (stabCfg.DENSE_FOG_RECOVERY_MULT ?? 0.68)
+            : 1.0;
+        const deltaStab = (stabCfg.RECOVERY_RATE ?? 11.5) * accFactor * fogRecMult * dt;
+        this.turbineStability = Math.min(stabCfg.MAX ?? 100, this.turbineStability + deltaStab);
+      } else {
+        const baseDrain = stabCfg.BASE_DRAIN_RATE ?? 4.2;
+        const errDrain = Math.max(0, err - tol) * (stabCfg.ERROR_DRAIN_SCALE ?? 0.34);
+        const fogDrainMult = isHeavyFog
+          ? (stabCfg.HEAVY_FOG_DRAIN_MULT ?? 1.75) * stageDrag
+          : isDenseFog
+            ? (stabCfg.DENSE_FOG_DRAIN_MULT ?? 1.35) * stageDrag
+            : stageDrag;
+        const ambientDrag = isHeavyFog ? (stabCfg.HEAVY_FOG_AMBIENT_DRAG ?? 3.5) * stageDrag : 0;
+        const totalDrain = ((baseDrain + errDrain) * fogDrainMult + ambientDrag) * dt;
+        this.turbineStability = Math.max(0, this.turbineStability - totalDrain);
+      }
+
+      this._stageStabAccum += this.turbineStability * dt;
+      this._stageStabTime += dt;
+
+      const lowThresh = stabCfg.LOW_THRESHOLD ?? 45;
+      const critThresh = stabCfg.CRITICAL_THRESHOLD ?? 22;
+      const vibThresh = stabCfg.VIBRATION_START_THRESHOLD ?? 55;
+      this.stabilityStatus =
+        this.turbineStability <= 0
+          ? 'collapsed'
+          : this.turbineStability <= critThresh
+            ? 'critical'
+            : this.turbineStability <= lowThresh
+              ? 'warning'
+              : 'stable';
+      this.vibrationIntensity =
+        this.turbineStability < vibThresh
+          ? Math.min(1, (vibThresh - this.turbineStability) / vibThresh)
+          : 0;
+
+      if (this.turbineStability <= 0) {
+        this._handleStabilityFailure();
+        return;
+      }
+
+      if (
+        prevStabStatus !== this.stabilityStatus &&
+        (this.stabilityStatus === 'warning' || this.stabilityStatus === 'critical')
+      ) {
+        if (this._warnAudioCooldown === 0) {
+          this.audio.playFogWarningBeep();
+          this._warnAudioCooldown = 2.4;
+        }
+        this.bannerText =
+          this.stabilityStatus === 'critical'
+            ? `CRITICAL TURBINE VIBRATION (${Math.round(this.turbineStability)}%) — BALANCE IMMEDIATELY!`
+            : `WARNING: LOW TURBINE STABILITY (${Math.round(this.turbineStability)}%) — RESTORE VOLTAGE!`;
+        this.bannerTone = 'danger';
+        this.bannerTimer = 2.3;
       }
 
       if (fogEvents.surgeWarningStarted) {
@@ -422,6 +564,8 @@
         prevFog.energyPct !== this.fogState.energyPct ||
         prevFog.clearingActive !== this.fogState.clearingActive ||
         prevFog.surgePhase !== this.fogState.surgePhase ||
+        prevStabPct !== Math.round(this.turbineStability) ||
+        prevStabStatus !== this.stabilityStatus ||
         fluctChanged ||
         Math.ceil(prevFog.cooldownTimer) !== Math.ceil(this.fogState.cooldownTimer) ||
         secChanged
@@ -430,8 +574,38 @@
       }
     }
 
+    _handleStabilityFailure() {
+      this.status = 'failed';
+      this.failureReason = 'stability';
+      this.vibrationIntensity = 1;
+      this.audio.playSurgeFailTone();
+      const bestRes = this.storage.saveBestScore(3, this.score);
+      this.bestScore = bestRes.bestScore;
+      this.storage.saveLevelProgress(3, {
+        stagesCleared: this.stageIndex,
+        completed: false,
+        lastScore: this.score,
+      });
+      const avgAccuracy = this.accuracySamples.length
+        ? Math.round(this.accuracySamples.reduce((a, b) => a + b, 0) / this.accuracySamples.length)
+        : (this.calibration?.accuracyPct ?? 0);
+      this.eventBus.emit('foggy:telemetryUpdated', this.getTelemetrySnapshot());
+      this.eventBus.emit('foggy:failed', {
+        failureReason: 'stability',
+        score: this.score,
+        bestScore: this.bestScore,
+        isNewBest: bestRes.isNewBest,
+        averageAccuracyPct: avgAccuracy,
+        stabilityPct: 0,
+        completionTimeSec: Math.round(this.elapsedTime),
+        completedStages: this.stageIndex,
+        totalStages: this.stages.length,
+      });
+    }
+
     _handleTimeout() {
       this.status = 'timedOut';
+      this.failureReason = 'timeout';
       this.audio.playSurgeFailTone();
       const bestRes = this.storage.saveBestScore(3, this.score);
       this.bestScore = bestRes.bestScore;
@@ -461,13 +635,22 @@
         this.cfg.STAGE_ACCURACY_BONUS ?? 150,
         this.calibration?.maxError ?? 0
       );
+      const avgStageStab =
+        this._stageStabTime > 0
+          ? this._stageStabAccum / this._stageStabTime
+          : this.turbineStability;
+      const stageStabBonus = Math.round(
+        (Math.max(0, Math.min(100, avgStageStab)) / 100) * (this.cfg.STAGE_STABILITY_BONUS ?? 120)
+      );
+      this.stabilityBonusTotal += stageStabBonus;
+
       const clearedUnderSurge = Boolean(this.fogState?.heavySurgeActive || this.fluctuationVolts !== 0);
       const manualRecoveryBonus = clearedUnderSurge ? (this.cfg.MANUAL_RECOVERY_BONUS ?? 70) : 0;
       if (manualRecoveryBonus > 0) {
         this.recoveryBonusTotal += manualRecoveryBonus;
         this.quickRecoveriesCount += 1;
       }
-      const awarded = scoreRes.totalStageScore + manualRecoveryBonus;
+      const awarded = scoreRes.totalStageScore + stageStabBonus + manualRecoveryBonus;
       this.score += awarded;
       this.accuracyBonusTotal += scoreRes.accuracyBonus;
       this.accuracySamples.push(scoreRes.precisionPct);
@@ -502,7 +685,7 @@
           lastScore: this.score,
         });
 
-        this.bannerText = `SUCCESS! ALL ${this.stages.length} RECOVERY TASKS COMPLETE!`;
+        this.bannerText = `SUCCESS! ALL ${this.stages.length} STABILITY TASKS COMPLETE!`;
         this.bannerTone = 'success';
         this.bannerTimer = 2.4;
         this.audio.playVictoryFanfare();
@@ -514,6 +697,7 @@
           averageAccuracyPct: avgAccuracy,
           energyBonus,
           timeBonus: remTimeBonus,
+          stabilityBonusTotal: this.stabilityBonusTotal,
           recoveryBonusTotal: this.recoveryBonusTotal,
           quickRecoveriesCount: this.quickRecoveriesCount,
           failedAttempts: this.failedAttempts,
@@ -525,13 +709,19 @@
       } else {
         this.bannerText = clearedUnderSurge
           ? `SURGE RECOVERY LOCKED! TASK ${clearedNum}/${this.stages.length} (+${awarded} PTS)`
-          : `SUCCESS: TASK ${clearedNum}/${this.stages.length} BALANCED! +${awarded} PTS`;
+          : `STABLE LOCK! TASK ${clearedNum}/${this.stages.length} (+${awarded} PTS, +${stageStabBonus} STAB)`;
         this.bannerTone = 'success';
         this.bannerTimer = 2.2;
         this.audio.playRecoveryChime();
         this.stageIndex += 1;
         this._applyStageTargets();
+        const restore = this.cfg.STABILITY?.STAGE_CLEAR_RESTORE ?? 12;
+        this.turbineStability = Math.min(this.cfg.STABILITY?.MAX ?? 100, this.turbineStability + restore);
+        this._stageStabAccum = this.turbineStability;
+        this._stageStabTime = 0;
         this.fluctuationVolts = 0;
+        this.randomFluctVolts = 0;
+        this.randomFluctHold = 0;
         this.fogSystem.resetStageSurge(this.getCurrentStage());
         this.fogState = this.fogSystem.getSnapshot();
         this._syncVoltages();

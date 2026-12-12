@@ -157,7 +157,11 @@
         generatorAngle: this.foggyLevel.generatorAngle,
         beaconAngle: this.foggyLevel.beaconAngle,
         fogDensity: fog.visualFogDensity,
-        isWarning: fog.isDense || !this.foggyLevel.isBalanced(),
+        isWarning:
+          fog.isDense ||
+          !this.foggyLevel.isBalanced() ||
+          this.foggyLevel.stabilityStatus !== 'stable',
+        vibrationIntensity: this.foggyLevel.vibrationIntensity,
       });
       this.backdropRenderer.update(dt);
     }

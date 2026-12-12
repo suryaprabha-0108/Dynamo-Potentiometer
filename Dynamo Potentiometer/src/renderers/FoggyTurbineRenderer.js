@@ -30,10 +30,10 @@
 
       // Essential controls kept high-contrast & ergonomic
       this.sliderTrack = { x: 472, y: 332, w: 336, h: 16 };
-      this.minusBtn = { x: 472, y: 362, w: 68, h: 32 };
-      this.plusBtn = { x: 740, y: 362, w: 68, h: 32 };
-      this.submitBtn = { x: 472, y: 474, w: 162, h: 38 };
-      this.clearFogBtn = { x: 644, y: 474, w: 164, h: 38 };
+      this.minusBtn = { x: 472, y: 362, w: 68, h: 30 };
+      this.plusBtn = { x: 740, y: 362, w: 68, h: 30 };
+      this.submitBtn = { x: 472, y: 480, w: 162, h: 36 };
+      this.clearFogBtn = { x: 644, y: 480, w: 164, h: 36 };
       this.tutorialBtn = { x: 1052, y: 16, w: 196, h: 58 };
 
       this.draggingSlider = false;
@@ -312,13 +312,16 @@
         }
       }
 
-      // 3. Vault Danger & Status Card
+      // 3. Vault Danger & Turbine Stability Card
       const balanced = this.level.isBalanced();
-      const surgeDanger = Boolean(fog.heavySurgeActive || fog.surgeWarningActive);
+      const stabPct = Math.round(this.level.turbineStability ?? 100);
+      const stabStat = this.level.stabilityStatus || 'stable';
+      const lowStab = stabStat === 'warning' || stabStat === 'critical';
+      const surgeDanger = Boolean(fog.heavySurgeActive || fog.surgeWarningActive || lowStab);
       const warnCol =
-        fog.isCritical || fog.heavySurgeActive
+        stabStat === 'critical' || fog.isCritical || fog.heavySurgeActive
           ? COLORS.red
-          : fog.surgeWarningActive || fog.lowEnergy
+          : stabStat === 'warning' || fog.surgeWarningActive || fog.lowEnergy
             ? COLORS.amber
             : balanced
               ? COLORS.green
@@ -328,18 +331,22 @@
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
       ctx.fillText(
-        fog.heavySurgeActive
-          ? '⚡ HEAVY FOG SURGE'
-          : fog.surgeWarningActive
-            ? '⚠ SURGE WARNING'
-            : fog.isCritical
-              ? '⚠ CRITICAL ALERT'
-              : 'VAULT STATUS',
+        stabStat === 'critical'
+          ? '🚨 TURBINE VIBRATION'
+          : stabStat === 'warning'
+            ? '⚠ LOW STABILITY'
+            : fog.heavySurgeActive
+              ? '⚡ HEAVY FOG SURGE'
+              : fog.surgeWarningActive
+                ? '⚠ SURGE WARNING'
+                : fog.isCritical
+                  ? '⚠ CRITICAL ALERT'
+                  : 'TURBINE STATUS',
         800,
         35
       );
       ctx.fillStyle =
-        fog.isCritical || fog.heavySurgeActive
+        stabStat === 'critical' || fog.isCritical || fog.heavySurgeActive
           ? COLORS.redLight
           : surgeDanger
             ? COLORS.amberLight
@@ -348,21 +355,25 @@
               : COLORS.amberLight;
       ctx.font = 'bold 16px Consolas, monospace';
       ctx.fillText(
-        fog.clearingActive
-          ? 'CLEARING MIST...'
-          : fog.heavySurgeActive
-            ? `SURGE! FLUCT ${this.level.fluctuationVolts >= 0 ? '+' : ''}${this.level.fluctuationVolts}V`
-            : fog.surgeWarningActive
-              ? `HEAVY FOG IN ${Math.ceil(fog.surgeWarningTimer)}s`
-              : fog.isCritical
-                ? 'DANGEROUS FOG!'
-                : fog.lowEnergy
-                  ? 'LOW PURGE PWR!'
-                  : fog.readoutsHidden
-                    ? 'TARGETS HIDDEN'
-                    : balanced
-                      ? 'TARGET ALIGNED'
-                      : 'ADJUST VOLTAGE',
+        stabStat === 'critical'
+          ? `STABILITY ${stabPct}%!`
+          : stabStat === 'warning'
+            ? `STAB LOW: ${stabPct}%`
+            : fog.clearingActive
+              ? 'CLEARING MIST...'
+              : fog.heavySurgeActive
+                ? `SURGE! FLUCT ${this.level.fluctuationVolts >= 0 ? '+' : ''}${this.level.fluctuationVolts}V`
+                : fog.surgeWarningActive
+                  ? `HEAVY FOG IN ${Math.ceil(fog.surgeWarningTimer)}s`
+                  : fog.isCritical
+                    ? 'DANGEROUS FOG!'
+                    : fog.lowEnergy
+                      ? 'LOW PURGE PWR!'
+                      : fog.readoutsHidden
+                        ? 'TARGETS HIDDEN'
+                        : balanced
+                          ? `STABLE (${stabPct}%)`
+                          : 'ADJUST VOLTAGE',
         800,
         59
       );
@@ -569,9 +580,12 @@
         y + 45
       );
 
-      // Central Flywheel Visual
-      const fcx = x + w / 2;
-      const fcy = y + 110;
+      // Central Flywheel Visual (vibrates smoothly when turbine stability drops low)
+      const vibAmp = (this.level.vibrationIntensity || 0) * 4.5;
+      const fxVib = vibAmp > 0 ? Math.sin(this.time * 58) * vibAmp : 0;
+      const fyVib = vibAmp > 0 ? Math.cos(this.time * 73) * vibAmp * 0.7 : 0;
+      const fcx = x + w / 2 + fxVib;
+      const fcy = y + 110 + fyVib;
       const fR = 54;
 
       ctx.beginPath();
@@ -579,7 +593,14 @@
       ctx.fillStyle = '#090e14';
       ctx.fill();
       ctx.lineWidth = 4;
-      ctx.strokeStyle = balanced ? COLORS.green : COLORS.cyan;
+      ctx.strokeStyle =
+        this.level.stabilityStatus === 'critical'
+          ? COLORS.red
+          : this.level.stabilityStatus === 'warning'
+            ? COLORS.amber
+            : balanced
+              ? COLORS.green
+              : COLORS.cyan;
       ctx.stroke();
 
       ctx.save();
@@ -654,9 +675,9 @@
 
       // Hold-to-Lock Progress Bar
       const lockX = x + 30;
-      const lockY = y + 294;
+      const lockY = y + 286;
       const lockW = w - 60;
-      const lockH = 22;
+      const lockH = 20;
       const holdPct = this.level.getHoldProgress();
       ctx.fillStyle = '#090e14';
       this._roundRect(ctx, lockX, lockY, lockW, lockH, 5);
@@ -675,14 +696,55 @@
       ctx.fillText(
         balanced ? `TARGET BALANCED — LOCKING ${Math.round(holdPct * 100)}%` : 'HOLD IN RANGE OR CLICK LOCK [ENTER]',
         x + w / 2,
-        lockY + 15
+        lockY + 14
+      );
+
+      // Turbine Stability Meter (Phase 19)
+      const tsX = x + 30;
+      const tsY = y + 311;
+      const tsW = w - 60;
+      const tsH = 22;
+      const stabPct = Math.round(this.level.turbineStability ?? 100);
+      const stabStat = this.level.stabilityStatus || 'stable';
+      const stabBorder =
+        stabStat === 'critical' ? COLORS.red : stabStat === 'warning' ? COLORS.amber : COLORS.green;
+      const stabFill =
+        stabStat === 'critical'
+          ? 'rgba(239, 68, 68, 0.44)'
+          : stabStat === 'warning'
+            ? 'rgba(245, 158, 11, 0.4)'
+            : 'rgba(34, 197, 94, 0.34)';
+      ctx.fillStyle = '#090e14';
+      this._roundRect(ctx, tsX, tsY, tsW, tsH, 6);
+      ctx.fill();
+      ctx.strokeStyle = stabBorder;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = stabFill;
+      this._roundRect(ctx, tsX + 2, tsY + 2, Math.max(0, ((tsW - 4) * stabPct) / 100), tsH - 4, 4);
+      ctx.fill();
+
+      ctx.fillStyle =
+        stabStat === 'critical' ? COLORS.redLight : stabStat === 'warning' ? COLORS.amberLight : COLORS.greenLight;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`TURBINE STABILITY: ${stabPct}%`, tsX + 10, tsY + 15);
+      ctx.textAlign = 'right';
+      ctx.fillText(
+        stabStat === 'critical'
+          ? '🚨 VIBRATING!'
+          : stabStat === 'warning'
+            ? '⚠ LOW STAB'
+            : '✓ STABLE',
+        tsX + tsW - 10,
+        tsY + 15
       );
 
       // Limited Fog-Clearing Energy Meter
       const ceX = x + 30;
-      const ceY = y + 324;
+      const ceY = y + 338;
       const ceW = w - 60;
-      const ceH = 26;
+      const ceH = 22;
       const energyPct = fog.energyPct ?? 100;
       const lowEnergy = Boolean(fog.lowEnergy);
       ctx.fillStyle = '#090e14';
@@ -698,10 +760,10 @@
       ctx.fillStyle = lowEnergy ? COLORS.amberLight : COLORS.cyanLight;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`PURGE ENERGY: ${energyPct}%`, ceX + 10, ceY + 17);
+      ctx.fillText(`PURGE ENERGY: ${energyPct}%`, ceX + 10, ceY + 15);
       ctx.textAlign = 'right';
       ctx.fillStyle = lowEnergy ? COLORS.redLight : P.textMuted;
-      ctx.fillText(lowEnergy ? '⚠ LOW ENERGY' : `COST: ${fog.clearCost}%`, ceX + ceW - 10, ceY + 17);
+      ctx.fillText(lowEnergy ? '⚠ LOW ENERGY' : `COST: ${fog.clearCost}%`, ceX + ceW - 10, ceY + 15);
 
       // Submit Voltage Lock Button
       const sb = this.submitBtn;
@@ -754,9 +816,9 @@
       ctx.font = 'bold 10px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(
-        `RECOVERIES: ${this.level.quickRecoveriesCount} (+${this.level.recoveryBonusTotal}) • FAILS: ${this.level.failedAttempts} • OVERRUNS: ${this.level.fogOverruns}`,
+        `STAB BONUS: +${this.level.stabilityBonusTotal}  •  RECOVERIES: ${this.level.quickRecoveriesCount}  •  FAILS: ${this.level.failedAttempts}`,
         x + w / 2,
-        y + 422
+        y + 428
       );
 
       ctx.restore();
@@ -799,17 +861,17 @@
       ctx.fillStyle = COLORS.cyanLight;
       ctx.font = 'bold 13px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('LEVEL 3 GUIDE // FOG NAVIGATION CHALLENGE (5 TASKS)', bx + 20, by + 26);
+      ctx.fillText('LEVEL 3 GUIDE // FOG & TURBINE STABILITY CHALLENGE (5 TASKS)', bx + 20, by + 26);
 
       ctx.fillStyle = P.textLight;
       ctx.font = '14px "Segoe UI", Arial, sans-serif';
       ctx.fillText(
-        '1. Mist surges dynamically & hides voltage targets (?? V). Press [SPACE] or CLEAR FOG using your limited Purge Energy to reveal targets.',
+        '1. Watch the Turbine Stability meter: voltage errors, random spikes & heavy fog drain stability and cause vibration — restore balance before 0%!',
         bx + 20,
         by + 52
       );
       ctx.fillText(
-        '2. Align potentiometer with A/D or ←/→ and hold or press [ENTER] to lock calibration across 5 tasks while avoiding dangerous fog!',
+        '2. Press [SPACE] or CLEAR FOG to dispel mist & reveal targets (?? V), align A/D or ←/→ for stability bonuses, and press [ENTER] to lock.',
         bx + 20,
         by + 74
       );

@@ -17,14 +17,23 @@
       this.beaconAngle = 0;
       this.fogDensity = 0.56;
       this.isWarning = false;
+      this.vibrationIntensity = 0;
     }
 
-    setState({ turbineAngle = 0, generatorAngle = 0, beaconAngle = 0, fogDensity = 0.56, isWarning = false } = {}) {
+    setState({
+      turbineAngle = 0,
+      generatorAngle = 0,
+      beaconAngle = 0,
+      fogDensity = 0.56,
+      isWarning = false,
+      vibrationIntensity = 0,
+    } = {}) {
       this.turbineAngle = turbineAngle;
       this.generatorAngle = generatorAngle;
       this.beaconAngle = beaconAngle;
       this.fogDensity = fogDensity;
       this.isWarning = Boolean(isWarning);
+      this.vibrationIntensity = Math.max(0, Math.min(1, Number(vibrationIntensity) || 0));
     }
 
     update(dt) {
@@ -120,25 +129,42 @@
     }
 
     _drawMainTurbineAndGenerator(ctx, W) {
-      const cx = W / 2;
-      const cy = 286;
+      const vibAmp = this.vibrationIntensity * 6.5;
+      const vx = vibAmp > 0 ? Math.sin(this.time * 58) * vibAmp : 0;
+      const vy = vibAmp > 0 ? Math.cos(this.time * 73) * vibAmp * 0.72 : 0;
+      const cx = W / 2 + vx;
+      const cy = 286 + vy;
 
       // Twin heavy overhead penstock pipes feeding subterranean turbine
       ctx.strokeStyle = '#16212e';
       ctx.lineWidth = 42;
       ctx.beginPath();
       ctx.moveTo(140, 110);
-      ctx.lineTo(cx - 120, 210);
+      ctx.lineTo(cx - 120, 210 + vy * 0.4);
       ctx.moveTo(W - 140, 110);
-      ctx.lineTo(cx + 120, 210);
+      ctx.lineTo(cx + 120, 210 + vy * 0.4);
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.strokeStyle = this.vibrationIntensity > 0.35 ? 'rgba(239, 68, 68, 0.36)' : 'rgba(56, 189, 248, 0.25)';
       ctx.lineWidth = 3;
       ctx.setLineDash([12, 18]);
       ctx.lineDashOffset = -this.time * 55;
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Structural vibration tremor rings when Turbine Stability drops low
+      if (this.vibrationIntensity > 0.12) {
+        ctx.save();
+        const ringAlpha = (0.18 + 0.28 * Math.abs(Math.sin(this.time * 26))) * this.vibrationIntensity;
+        ctx.strokeStyle = `rgba(239, 68, 68, ${ringAlpha.toFixed(2)})`;
+        ctx.lineWidth = 3;
+        for (const rOffset of [138, 152]) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, rOffset, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
       // Heavy Subterranean Generator Housing
       ctx.fillStyle = '#0f1722';
@@ -146,7 +172,7 @@
       ctx.arc(cx, cy, 128, 0, Math.PI * 2);
       ctx.fill();
       ctx.lineWidth = 6;
-      ctx.strokeStyle = '#29394d';
+      ctx.strokeStyle = this.vibrationIntensity > 0.35 ? '#7f1d1d' : '#29394d';
       ctx.stroke();
 
       // Rotating Turbine Blades inside vault casing

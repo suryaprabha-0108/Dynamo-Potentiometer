@@ -62,6 +62,10 @@
         this._show('foggyTimedOut', summary);
       });
 
+      this.eventBus.on('foggy:failed', (summary) => {
+        this._show('foggyFailed', summary);
+      });
+
       this.eventBus.on('training:reset', () => {
         this.hide();
       });
@@ -118,9 +122,11 @@
       if (this.els.eyebrow) {
         this.els.eyebrow.textContent = isFoggyWin
           ? 'FOGGY TURBINE CALIBRATED'
-          : outcome === 'foggyTimedOut'
-            ? 'CALIBRATION TIMER EXPIRED'
-            : isTwinWin
+          : outcome === 'foggyFailed'
+            ? 'TURBINE STABILITY COLLAPSED'
+            : outcome === 'foggyTimedOut'
+              ? 'CALIBRATION TIMER EXPIRED'
+              : isTwinWin
               ? 'TWIN MOTOR CHALLENGE MASTERED'
               : outcome === 'twinTimedOut'
                 ? 'FINAL TWIN COUNTDOWN EXPIRED'
@@ -145,10 +151,13 @@
         if (isFoggyWin) {
           const surges = summary.quickRecoveriesCount ?? 0;
           this.els.subtitle.textContent =
-            `All ${summary.totalStages ?? 5} Fog Emergency Recovery tasks cleared (+${summary.recoveryBonusTotal ?? 0} recovery bonus across ${surges} surge${surges === 1 ? '' : 's'}, +${summary.timeBonus ?? 0} time, +${summary.energyBonus ?? 0} energy).`;
+            `All ${summary.totalStages ?? 5} Fog & Turbine Stability tasks cleared (+${summary.stabilityBonusTotal ?? 0} stability bonus, +${summary.recoveryBonusTotal ?? 0} recovery across ${surges} surge${surges === 1 ? '' : 's'}, +${summary.timeBonus ?? 0} time).`;
+        } else if (outcome === 'foggyFailed') {
+          this.els.subtitle.textContent =
+            `Turbine stability collapsed to 0% during task ${(summary.completedStages ?? 0) + 1}/${summary.totalStages ?? 5}. Counter voltage fluctuations & clear heavy fog to keep stability steady!`;
         } else if (outcome === 'foggyTimedOut') {
           this.els.subtitle.textContent =
-            `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} emergency recovery tasks before timer expired. Manage purge energy and retry!`;
+            `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} stability tasks before timer expired. Manage purge energy and retry!`;
         } else if (isTwinWin) {
           const safeTasks = summary.noOverloadStages ?? 10;
           const totalTasks = (summary.totalStages ?? 5) + (summary.finalTotalStages ?? 5);
