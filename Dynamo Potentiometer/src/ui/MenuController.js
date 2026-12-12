@@ -179,10 +179,13 @@
       if (this.els.hudChallengeProgress) {
         this.els.hudChallengeProgress.textContent =
           `${telemetry.stageNumber ?? 1}/${telemetry.totalStages ?? 5}`;
-        this.els.hudChallengeProgress.parentElement?.classList.remove('hud-pill--master');
+        this.els.hudChallengeProgress.parentElement?.classList.toggle(
+          'hud-pill--master',
+          Boolean(telemetry.isFinalMission)
+        );
         const prefixNode = this.els.hudChallengeProgress.previousSibling;
         if (prefixNode && prefixNode.nodeType === 3) {
-          prefixNode.textContent = 'CH ';
+          prefixNode.textContent = telemetry.isFinalMission ? 'FM ' : 'CH ';
         }
       }
 
@@ -432,11 +435,13 @@
       const unlockedIds = this.storage.getUnlockedLevels();
       const totalLevels = DynamoGame.LEVELS_CONFIG.length;
       if (this.els.overviewUnlocked) {
-        this.els.overviewUnlocked.textContent = unlockedIds.includes(3)
-          ? 'Levels 1–3 Ready'
-          : unlockedIds.includes(2)
-            ? 'Level 1 & Level 2 Ready'
-            : 'Level 1 — Training Station';
+        this.els.overviewUnlocked.textContent = unlockedIds.includes(4)
+          ? 'Levels 1–4 Ready'
+          : unlockedIds.includes(3)
+            ? 'Levels 1–3 Ready'
+            : unlockedIds.includes(2)
+              ? 'Level 1 & Level 2 Ready'
+              : 'Level 1 — Training Station';
       }
       if (this.els.overviewLocked) {
         const remaining = Math.max(0, totalLevels - unlockedIds.length);
@@ -444,7 +449,7 @@
           remaining > 0 ? `${remaining} Sectors Offline` : 'All Sectors Unlocked';
       }
       if (this.els.menuUnlockedFooter) {
-        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 19 READY`;
+        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 20 READY`;
       }
     }
   }

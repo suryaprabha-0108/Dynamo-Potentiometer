@@ -179,7 +179,9 @@
             ? `${level.code} (${level.name}) is locked! Complete Level 1 (Training Station) and its Final Master Challenge to unlock.`
             : level.id === 3
               ? `${level.code} (${level.name}) is locked! Complete Level 2 (Twin Motor Challenge) and its Final Twin Challenge to unlock.`
-              : `${level.code} (${level.name}) is currently locked. Complete prior sectors to unlock.`;
+              : level.id === 4
+                ? `${level.code} (${level.name}) is locked! Complete Level 3 (Foggy Turbine) and its Final Foggy Mission to unlock.`
+                : `${level.code} (${level.name}) is currently locked. Complete prior sectors to unlock.`;
         this.els.feedbackBanner.classList.add('level-feedback--alert');
         if (this._feedbackTimer) {
           clearTimeout(this._feedbackTimer);

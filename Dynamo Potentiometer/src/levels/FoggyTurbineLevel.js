@@ -38,10 +38,16 @@
       this.stages = this.cfg.STAGES;
       this.stageIndex = 0;
 
+      this.finalCfg = this.cfg.FINAL_CHALLENGE || {};
+      this.finalStages = this.finalCfg.STAGES || [];
+      this.isFinalMission = false;
+      this.finalStageIndex = 0;
+
       this.score = 0;
       this.bestScore = this.storage.getBestScore(3);
       this.elapsedTime = 0;
-      this.timeRemaining = this.cfg.TIME_LIMIT_SEC ?? 95;
+      this.timeRemaining = this.cfg.TIME_LIMIT_SEC ?? 105;
+      this.finalTimeRemaining = this.finalCfg.TIME_LIMIT_SEC ?? 80;
       this._lastReportedSec = Math.ceil(this.timeRemaining);
       this.holdElapsed = 0;
       this.accuracySamples = [];
@@ -96,6 +102,9 @@
     }
 
     getCurrentStage() {
+      if (this.isFinalMission && this.finalStages.length > 0) {
+        return this.finalStages[Math.min(this.finalStageIndex, this.finalStages.length - 1)];
+      }
       return this.stages[Math.min(this.stageIndex, this.stages.length - 1)];
     }
 
@@ -104,16 +113,28 @@
     }
 
     getCompletedCount() {
+      if (this.isFinalMission) {
+        return this.status === 'completed' ? this.finalStages.length : this.finalStageIndex;
+      }
       return this.status === 'completed' ? this.stages.length : this.stageIndex;
     }
 
+    getActiveTimeRemaining() {
+      return this.isFinalMission ? this.finalTimeRemaining : this.timeRemaining;
+    }
+
     getHoldProgress() {
-      const dur = this.cfg.HOLD_DURATION_SEC ?? 1.0;
+      const dur = this.isFinalMission
+        ? (this.finalCfg.HOLD_DURATION_SEC ?? 1.0)
+        : (this.cfg.HOLD_DURATION_SEC ?? 1.0);
       return Math.min(1, this.holdElapsed / dur);
     }
 
     isLowTimeWarning() {
-      return this.timeRemaining <= (this.cfg.LOW_TIME_WARNING_SEC ?? 15);
+      const warn = this.isFinalMission
+        ? (this.finalCfg.LOW_TIME_WARNING_SEC ?? 15)
+        : (this.cfg.LOW_TIME_WARNING_SEC ?? 15);
+      return this.getActiveTimeRemaining() <= warn;
     }
 
     beginChallenge() {
@@ -310,10 +331,17 @@
         fog,
         score: this.score,
         bestScore: this.bestScore,
-        stageNumber: Math.min(this.stages.length, this.stageIndex + 1),
+        isFinalMission: this.isFinalMission,
+        stageNumber: this.isFinalMission
+          ? Math.min(this.finalStages.length, this.finalStageIndex + 1)
+          : Math.min(this.stages.length, this.stageIndex + 1),
         completedCount: this.getCompletedCount(),
-        totalStages: this.stages.length,
-        timeRemaining: Math.ceil(this.timeRemaining),
+        totalStages: this.isFinalMission ? this.finalStages.length : this.stages.length,
+        finalStageNumber: Math.min(this.finalStages.length, this.finalStageIndex + 1),
+        finalCompletedCount: this.status === 'completed' ? this.finalStages.length : this.finalStageIndex,
+        finalTotalStages: this.finalStages.length,
+        timeRemaining: Math.ceil(this.getActiveTimeRemaining()),
+        finalTimeRemaining: Math.ceil(this.finalTimeRemaining),
         lowTimeWarning: this.isLowTimeWarning(),
         failedAttempts: this.failedAttempts,
         fogOverruns: this.fogOverruns,
@@ -387,13 +415,18 @@
       }
 
       this.elapsedTime += dt;
-      this.timeRemaining = Math.max(0, this.timeRemaining - dt);
-      const ceilSec = Math.ceil(this.timeRemaining);
+      if (this.isFinalMission) {
+        this.finalTimeRemaining = Math.max(0, this.finalTimeRemaining - dt);
+      } else {
+        this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+      }
+      const activeTimer = this.getActiveTimeRemaining();
+      const ceilSec = Math.ceil(activeTimer);
       const secChanged = ceilSec !== this._lastReportedSec;
       if (secChanged) {
         this._lastReportedSec = ceilSec;
       }
-      if (this.timeRemaining <= 0) {
+      if (activeTimer <= 0) {
         this._handleTimeout();
         return;
       }
@@ -582,7 +615,8 @@
       const bestRes = this.storage.saveBestScore(3, this.score);
       this.bestScore = bestRes.bestScore;
       this.storage.saveLevelProgress(3, {
-        stagesCleared: this.stageIndex,
+        stagesCleared: this.isFinalMission ? this.stages.length : this.stageIndex,
+        finalStagesCleared: this.isFinalMission ? this.finalStageIndex : 0,
         completed: false,
         lastScore: this.score,
       });
@@ -592,14 +626,17 @@
       this.eventBus.emit('foggy:telemetryUpdated', this.getTelemetrySnapshot());
       this.eventBus.emit('foggy:failed', {
         failureReason: 'stability',
+        isFinalMission: this.isFinalMission,
         score: this.score,
         bestScore: this.bestScore,
         isNewBest: bestRes.isNewBest,
         averageAccuracyPct: avgAccuracy,
         stabilityPct: 0,
         completionTimeSec: Math.round(this.elapsedTime),
-        completedStages: this.stageIndex,
+        completedStages: this.isFinalMission ? this.stages.length : this.stageIndex,
         totalStages: this.stages.length,
+        finalCompletedCount: this.isFinalMission ? this.finalStageIndex : 0,
+        finalTotalStages: this.finalStages.length,
       });
     }
 
@@ -610,7 +647,8 @@
       const bestRes = this.storage.saveBestScore(3, this.score);
       this.bestScore = bestRes.bestScore;
       this.storage.saveLevelProgress(3, {
-        stagesCleared: this.stageIndex,
+        stagesCleared: this.isFinalMission ? this.stages.length : this.stageIndex,
+        finalStagesCleared: this.isFinalMission ? this.finalStageIndex : 0,
         completed: false,
         lastScore: this.score,
       });
@@ -619,20 +657,64 @@
         : (this.calibration?.accuracyPct ?? 0);
       this.eventBus.emit('foggy:telemetryUpdated', this.getTelemetrySnapshot());
       this.eventBus.emit('foggy:timedOut', {
+        isFinalMission: this.isFinalMission,
         score: this.score,
         bestScore: this.bestScore,
         isNewBest: bestRes.isNewBest,
         averageAccuracyPct: avgAccuracy,
         completionTimeSec: Math.round(this.elapsedTime),
-        completedStages: this.stageIndex,
+        completedStages: this.isFinalMission ? this.stages.length : this.stageIndex,
         totalStages: this.stages.length,
+        finalCompletedCount: this.isFinalMission ? this.finalStageIndex : 0,
+        finalTotalStages: this.finalStages.length,
       });
     }
 
+    _enterFinalMission() {
+      this.isFinalMission = true;
+      this.finalStageIndex = 0;
+      this.finalTimeRemaining = this.finalCfg.TIME_LIMIT_SEC ?? 80;
+      this._lastReportedSec = Math.ceil(this.finalTimeRemaining);
+      this.holdElapsed = 0;
+      this._applyStageTargets();
+
+      const stabMax = this.cfg.STABILITY?.MAX ?? 100;
+      const stabBoost = this.finalCfg.STAGE_START_STABILITY_BOOST ?? 25;
+      this.turbineStability = Math.min(stabMax, this.turbineStability + stabBoost);
+      this._stageStabAccum = this.turbineStability;
+      this._stageStabTime = 0;
+
+      const engMax = this.cfg.FOG?.ENERGY_MAX ?? 100;
+      const engBoost = this.finalCfg.STAGE_START_ENERGY_BOOST ?? 35;
+      this.fogSystem.energy = Math.min(engMax, this.fogSystem.energy + engBoost);
+
+      this.fluctuationVolts = 0;
+      this.randomFluctVolts = 0;
+      this.randomFluctHold = 0;
+      this.fogSystem.resetStageSurge(this.getCurrentStage());
+      this.fogState = this.fogSystem.getSnapshot();
+
+      this.bannerText = `FINAL FOGGY MISSION! ${this.finalStages.length} STAGES IN ${this.finalCfg.TIME_LIMIT_SEC ?? 80}s — UNLOCK LEVEL 4!`;
+      this.bannerTone = 'info';
+      this.bannerTimer = 2.8;
+      this.audio.playMasterUnlockCue();
+      this._syncVoltages();
+    }
+
     _completeStage() {
+      const basePts = this.isFinalMission
+        ? (this.finalCfg.BASE_SCORE ?? 320)
+        : (this.cfg.STAGE_BASE_SCORE ?? 250);
+      const accWeight = this.isFinalMission
+        ? (this.finalCfg.ACCURACY_BONUS ?? 180)
+        : (this.cfg.STAGE_ACCURACY_BONUS ?? 150);
+      const stabWeight = this.isFinalMission
+        ? (this.finalCfg.STABILITY_BONUS ?? 140)
+        : (this.cfg.STAGE_STABILITY_BONUS ?? 120);
+
       const scoreRes = this.calibrationSystem.computeAccuracyScore(
-        this.cfg.STAGE_BASE_SCORE ?? 250,
-        this.cfg.STAGE_ACCURACY_BONUS ?? 150,
+        basePts,
+        accWeight,
         this.calibration?.maxError ?? 0
       );
       const avgStageStab =
@@ -640,7 +722,7 @@
           ? this._stageStabAccum / this._stageStabTime
           : this.turbineStability;
       const stageStabBonus = Math.round(
-        (Math.max(0, Math.min(100, avgStageStab)) / 100) * (this.cfg.STAGE_STABILITY_BONUS ?? 120)
+        (Math.max(0, Math.min(100, avgStageStab)) / 100) * stabWeight
       );
       this.stabilityBonusTotal += stageStabBonus;
 
@@ -656,18 +738,53 @@
       this.accuracySamples.push(scoreRes.precisionPct);
       this.holdElapsed = 0;
 
-      const clearedNum = this.stageIndex + 1;
       const bestResProgress = this.storage.saveBestScore(3, this.score);
       this.bestScore = bestResProgress.bestScore;
-      this.storage.saveLevelProgress(3, {
-        stagesCleared: clearedNum,
-        completed: clearedNum >= this.stages.length,
-        lastScore: this.score,
-      });
 
-      if (this.stageIndex + 1 >= this.stages.length) {
-        const energyBonus = Math.round(this.fogState.energyPct * (this.cfg.ENERGY_BONUS_PER_PCT ?? 3));
-        const remTimeBonus = Math.round(this.timeRemaining) * (this.cfg.TIME_BONUS_PER_SEC ?? 6);
+      if (!this.isFinalMission) {
+        const clearedNum = this.stageIndex + 1;
+        this.storage.saveLevelProgress(3, {
+          stagesCleared: clearedNum,
+          finalStagesCleared: 0,
+          completed: false,
+          lastScore: this.score,
+        });
+
+        if (this.stageIndex + 1 >= this.stages.length) {
+          if (this.finalStages.length > 0) {
+            this._enterFinalMission();
+            return;
+          }
+        } else {
+          this.bannerText = clearedUnderSurge
+            ? `SURGE RECOVERY LOCKED! TASK ${clearedNum}/${this.stages.length} (+${awarded} PTS)`
+            : `STABLE LOCK! TASK ${clearedNum}/${this.stages.length} (+${awarded} PTS, +${stageStabBonus} STAB)`;
+          this.bannerTone = 'success';
+          this.bannerTimer = 2.2;
+          this.audio.playRecoveryChime();
+          this.stageIndex += 1;
+          this._applyStageTargets();
+          const restore = this.cfg.STABILITY?.STAGE_CLEAR_RESTORE ?? 12;
+          this.turbineStability = Math.min(this.cfg.STABILITY?.MAX ?? 100, this.turbineStability + restore);
+          this._stageStabAccum = this.turbineStability;
+          this._stageStabTime = 0;
+          this.fluctuationVolts = 0;
+          this.randomFluctVolts = 0;
+          this.randomFluctHold = 0;
+          this.fogSystem.resetStageSurge(this.getCurrentStage());
+          this.fogState = this.fogSystem.getSnapshot();
+          this._syncVoltages();
+          return;
+        }
+      }
+
+      // Final Mission progression
+      const clearedFinalNum = this.finalStageIndex + 1;
+      if (this.finalStageIndex + 1 >= this.finalStages.length) {
+        const energyWeight = this.finalCfg.ENERGY_BONUS_PER_PCT ?? this.cfg.ENERGY_BONUS_PER_PCT ?? 4;
+        const timeWeight = this.finalCfg.TIME_BONUS_PER_SEC ?? this.cfg.TIME_BONUS_PER_SEC ?? 8;
+        const energyBonus = Math.round(this.fogState.energyPct * energyWeight);
+        const remTimeBonus = Math.round(this.finalTimeRemaining) * timeWeight;
         this.energyBonusTotal += energyBonus;
         this.timeBonus += remTimeBonus;
         this.score += energyBonus + remTimeBonus;
@@ -675,22 +792,31 @@
 
         const bestRes = this.storage.saveBestScore(3, this.score);
         this.bestScore = bestRes.bestScore;
+        const unlockResult = this.storage.unlockLevel(4);
+        if (unlockResult.newlyUnlocked) {
+          this.eventBus.emit('progress:levelUnlocked', { levelId: 4 });
+        }
+
         const avgAccuracy = Math.round(
           this.accuracySamples.reduce((a, b) => a + b, 0) / Math.max(1, this.accuracySamples.length)
         );
         this.storage.saveLevelProgress(3, {
           stagesCleared: this.stages.length,
+          finalStagesCleared: this.finalStages.length,
           completed: true,
           bestAccuracyPct: avgAccuracy,
           lastScore: this.score,
         });
 
-        this.bannerText = `SUCCESS! ALL ${this.stages.length} STABILITY TASKS COMPLETE!`;
+        this.bannerText = `LEVEL 3 MASTERED! LEVEL 4 UNLOCKED!`;
         this.bannerTone = 'success';
-        this.bannerTimer = 2.4;
+        this.bannerTimer = 2.6;
         this.audio.playVictoryFanfare();
         this.eventBus.emit('foggy:telemetryUpdated', this.getTelemetrySnapshot());
         this.eventBus.emit('foggy:completed', {
+          isFinalMission: true,
+          level4Unlocked: true,
+          level4NewlyUnlocked: unlockResult.newlyUnlocked,
           score: this.score,
           bestScore: this.bestScore,
           isNewBest: bestRes.isNewBest,
@@ -705,15 +831,15 @@
           completionTimeSec: Math.round(this.elapsedTime),
           completedStages: this.stages.length,
           totalStages: this.stages.length,
+          finalCompletedCount: this.finalStages.length,
+          finalTotalStages: this.finalStages.length,
         });
       } else {
-        this.bannerText = clearedUnderSurge
-          ? `SURGE RECOVERY LOCKED! TASK ${clearedNum}/${this.stages.length} (+${awarded} PTS)`
-          : `STABLE LOCK! TASK ${clearedNum}/${this.stages.length} (+${awarded} PTS, +${stageStabBonus} STAB)`;
+        this.bannerText = `FINAL STAGE ${clearedFinalNum}/${this.finalStages.length} LOCKED! +${awarded} PTS`;
         this.bannerTone = 'success';
-        this.bannerTimer = 2.2;
+        this.bannerTimer = 2.1;
         this.audio.playRecoveryChime();
-        this.stageIndex += 1;
+        this.finalStageIndex += 1;
         this._applyStageTargets();
         const restore = this.cfg.STABILITY?.STAGE_CLEAR_RESTORE ?? 12;
         this.turbineStability = Math.min(this.cfg.STABILITY?.MAX ?? 100, this.turbineStability + restore);

@@ -121,11 +121,13 @@
 
       if (this.els.eyebrow) {
         this.els.eyebrow.textContent = isFoggyWin
-          ? 'FOGGY TURBINE CALIBRATED'
+          ? 'FOGGY TURBINE MASTERED'
           : outcome === 'foggyFailed'
             ? 'TURBINE STABILITY COLLAPSED'
             : outcome === 'foggyTimedOut'
-              ? 'CALIBRATION TIMER EXPIRED'
+              ? summary.isFinalMission
+                ? 'FINAL FOGGY COUNTDOWN EXPIRED'
+                : 'CALIBRATION TIMER EXPIRED'
               : isTwinWin
               ? 'TWIN MOTOR CHALLENGE MASTERED'
               : outcome === 'twinTimedOut'
@@ -139,7 +141,7 @@
 
       if (this.els.title) {
         this.els.title.textContent = isFoggyWin
-          ? 'Level 3 Complete!'
+          ? 'Level 3 Victory!'
           : isTwinWin
             ? 'Level 2 Victory!'
             : isComplete
@@ -151,13 +153,15 @@
         if (isFoggyWin) {
           const surges = summary.quickRecoveriesCount ?? 0;
           this.els.subtitle.textContent =
-            `All ${summary.totalStages ?? 5} Fog & Turbine Stability tasks cleared (+${summary.stabilityBonusTotal ?? 0} stability bonus, +${summary.recoveryBonusTotal ?? 0} recovery across ${surges} surge${surges === 1 ? '' : 's'}, +${summary.timeBonus ?? 0} time).`;
+            `All 5 Stability tasks and 5 Final Foggy Mission stages mastered (+${summary.stabilityBonusTotal ?? 0} stability, +${summary.recoveryBonusTotal ?? 0} recovery across ${surges} surge${surges === 1 ? '' : 's'}, +${summary.timeBonus ?? 0} time bonus).`;
         } else if (outcome === 'foggyFailed') {
-          this.els.subtitle.textContent =
-            `Turbine stability collapsed to 0% during task ${(summary.completedStages ?? 0) + 1}/${summary.totalStages ?? 5}. Counter voltage fluctuations & clear heavy fog to keep stability steady!`;
+          this.els.subtitle.textContent = summary.isFinalMission
+            ? `Turbine stability collapsed at Final Mission stage ${(summary.finalCompletedCount ?? 0) + 1}/${summary.finalTotalStages ?? 5}. Retry to unlock Level 4!`
+            : `Turbine stability collapsed to 0% during task ${(summary.completedStages ?? 0) + 1}/${summary.totalStages ?? 5}. Counter voltage fluctuations & clear heavy fog to keep stability steady!`;
         } else if (outcome === 'foggyTimedOut') {
-          this.els.subtitle.textContent =
-            `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} stability tasks before timer expired. Manage purge energy and retry!`;
+          this.els.subtitle.textContent = summary.isFinalMission
+            ? `Reached Final Foggy Mission (${summary.finalCompletedCount ?? 0}/${summary.finalTotalStages ?? 5}). Retry to master all stages and unlock Level 4!`
+            : `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} stability tasks before timer expired. Manage purge energy and retry!`;
         } else if (isTwinWin) {
           const safeTasks = summary.noOverloadStages ?? 10;
           const totalTasks = (summary.totalStages ?? 5) + (summary.finalTotalStages ?? 5);
@@ -186,13 +190,15 @@
       }
 
       if (this.els.unlockBanner) {
-        const showUnlock = outcome === 'completed' || outcome === 'twinComplete';
+        const showUnlock = outcome === 'completed' || outcome === 'twinComplete' || outcome === 'foggyComplete';
         this.els.unlockBanner.classList.toggle('hidden', !showUnlock);
         if (showUnlock) {
           const bannerText =
-            outcome === 'twinComplete'
-              ? 'LEVEL 3 UNLOCKED: <strong>Foggy Turbine</strong> is now available in Level Selection!'
-              : 'LEVEL 2 UNLOCKED: <strong>Twin Motor Challenge</strong> is now available in Level Selection!';
+            outcome === 'foggyComplete'
+              ? 'LEVEL 4 UNLOCKED: <strong>Backspin Crisis</strong> is now available in Level Selection!'
+              : outcome === 'twinComplete'
+                ? 'LEVEL 3 UNLOCKED: <strong>Foggy Turbine</strong> is now available in Level Selection!'
+                : 'LEVEL 2 UNLOCKED: <strong>Twin Motor Challenge</strong> is now available in Level Selection!';
           this.els.unlockBanner.innerHTML = `<span class="unlock-banner-icon" aria-hidden="true">&#9889;</span><span>${bannerText}</span>`;
         }
       }

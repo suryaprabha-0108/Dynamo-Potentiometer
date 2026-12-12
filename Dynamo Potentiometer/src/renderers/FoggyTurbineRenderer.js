@@ -265,15 +265,24 @@
       ctx.textAlign = 'left';
       ctx.fillText(String(this.level.score).padStart(4, '0'), 48, 62);
 
-      // 2. 5-Stage Fog Navigation Progress & Fog Density Card
+      // 2. 5-Stage Fog Navigation / Final Mission Progress & Fog Density Card
+      const isFinal = Boolean(this.level.isFinalMission);
       const completed = this.level.getCompletedCount();
-      const total = this.level.stages.length;
-      const activeNum = Math.min(total, this.level.stageIndex + 1);
-      this._drawCardShell(ctx, 288, 16, 480, 58, fogColor);
-      ctx.fillStyle = P.textMuted;
+      const total = isFinal ? this.level.finalStages.length : this.level.stages.length;
+      const activeIdx = isFinal ? this.level.finalStageIndex : this.level.stageIndex;
+      const activeNum = Math.min(total, activeIdx + 1);
+      const cardBorder = isFinal ? (fog.isCritical ? COLORS.red : COLORS.amber) : fogColor;
+      this._drawCardShell(ctx, 288, 16, 480, 58, cardBorder);
+      ctx.fillStyle = isFinal ? COLORS.amberLight : P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(`FOG TASK ${activeNum}/${total} (${completed}/${total} DONE)`, 304, 34);
+      ctx.fillText(
+        isFinal
+          ? `🔥 FINAL MISSION ${activeNum}/${total} (${completed}/${total} DONE)`
+          : `FOG TASK ${activeNum}/${total} (${completed}/${total} DONE)`,
+        304,
+        34
+      );
 
       ctx.fillStyle = this.level.isLowTimeWarning()
         ? COLORS.redLight
@@ -284,7 +293,7 @@
             : COLORS.cyanLight;
       ctx.textAlign = 'right';
       ctx.fillText(
-        `FOG: ${fog.fogPct}% • TIME: ${Math.ceil(this.level.timeRemaining)}s`,
+        `FOG: ${fog.fogPct}% • ${isFinal ? 'FINAL TIME' : 'TIME'}: ${Math.ceil(this.level.getActiveTimeRemaining())}s`,
         752,
         34
       );
@@ -295,18 +304,20 @@
         const sx = 304 + i * (segW + segGap);
         const sy = 44;
         const isDone = i < completed;
-        const isCurrent = i === this.level.stageIndex && this.level.status !== 'completed';
+        const isCurrent = i === activeIdx && this.level.status !== 'completed';
         ctx.fillStyle = isDone
           ? COLORS.green
           : isCurrent
             ? fog.isCritical
               ? 'rgba(239, 68, 68, 0.35)'
-              : 'rgba(56, 189, 248, 0.3)'
+              : isFinal
+                ? 'rgba(245, 158, 11, 0.35)'
+                : 'rgba(56, 189, 248, 0.3)'
             : '#0f1722';
         this._roundRect(ctx, sx, sy, segW, 14, 4);
         ctx.fill();
         if (isCurrent) {
-          ctx.strokeStyle = fogColor;
+          ctx.strokeStyle = cardBorder;
           ctx.lineWidth = 1.4;
           ctx.stroke();
         }
@@ -567,15 +578,18 @@
       this._drawCardShell(ctx, x, y, w, h, borderCol, 14);
 
       const stage = this.level.getCurrentStage();
-      ctx.fillStyle = P.textLight;
+      const isFinalConsole = Boolean(this.level.isFinalMission);
+      const stageCount = isFinalConsole ? this.level.finalStages.length : this.level.stages.length;
+      const stageNum = isFinalConsole ? this.level.finalStageIndex + 1 : this.level.stageIndex + 1;
+      ctx.fillStyle = isFinalConsole ? COLORS.amberLight : P.textLight;
       ctx.font = 'bold 16px "Segoe UI", Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('FOG NAVIGATION CONTROL', x + w / 2, y + 28);
+      ctx.fillText(isFinalConsole ? '🔥 FINAL FOGGY MISSION' : 'FOG NAVIGATION CONTROL', x + w / 2, y + 28);
 
-      ctx.fillStyle = P.textMuted;
+      ctx.fillStyle = isFinalConsole ? COLORS.cyanLight : P.textMuted;
       ctx.font = '11px Consolas, monospace';
       ctx.fillText(
-        `TASK ${this.level.stageIndex + 1}/${this.level.stages.length}: ${stage.label.toUpperCase()} (±${this.level.getCurrentTolerance()}V)`,
+        `${isFinalConsole ? 'FINAL ' : ''}STAGE ${stageNum}/${stageCount}: ${stage.label.toUpperCase()} (±${this.level.getCurrentTolerance()}V)`,
         x + w / 2,
         y + 45
       );
@@ -858,10 +872,16 @@
       ctx.save();
       this._drawCardShell(ctx, bx, by, bw, bh, COLORS.cyan, 10);
 
-      ctx.fillStyle = COLORS.cyanLight;
+      ctx.fillStyle = this.level.isFinalMission ? COLORS.amberLight : COLORS.cyanLight;
       ctx.font = 'bold 13px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('LEVEL 3 GUIDE // FOG & TURBINE STABILITY CHALLENGE (5 TASKS)', bx + 20, by + 26);
+      ctx.fillText(
+        this.level.isFinalMission
+          ? 'LEVEL 3 // FINAL FOGGY MISSION ENGAGED (5 STAGES — UNLOCK LEVEL 4)'
+          : 'LEVEL 3 GUIDE // FOG & TURBINE STABILITY CHALLENGE (5 TASKS)',
+        bx + 20,
+        by + 26
+      );
 
       ctx.fillStyle = P.textLight;
       ctx.font = '14px "Segoe UI", Arial, sans-serif';
