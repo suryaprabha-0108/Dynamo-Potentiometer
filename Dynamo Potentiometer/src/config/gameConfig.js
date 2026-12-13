@@ -9,8 +9,8 @@
 
   DynamoGame.CONFIG = Object.freeze({
     GAME_TITLE: 'DYNAMO POTENTIOMETER',
-    VERSION: '0.22.0',
-    PHASE: '22/30',
+    VERSION: '0.23.0',
+    PHASE: '23/30',
     LOGICAL_WIDTH: 1280,
     LOGICAL_HEIGHT: 720,
     POTENTIOMETER: Object.freeze({
@@ -544,6 +544,13 @@
       STAGE_PRECISION_BONUS: 150,
       TIME_BONUS_PER_SEC: 6,
       WRONG_SUBMIT_PENALTY: 25,
+      REVERSE_EVENT: Object.freeze({
+        WARNING_SEC: 2.2,
+        DURATION_SEC: 7.5,
+        RECOVERY_BASE_BONUS: 90,
+        RECOVERY_SPEED_BONUS: 80,
+        FAIL_PENALTY: 30,
+      }),
       STAGES: Object.freeze([
         {
           id: 1,
@@ -554,6 +561,10 @@
           waveAmp: 14,
           waveSpeed: 0.72,
           initialSliderRatio: 0.64,
+          eventDelay: 4.5,
+          eventInterval: 10.5,
+          eventBoost: 24,
+          recoveryHoldSec: 1.0,
         },
         {
           id: 2,
@@ -564,6 +575,10 @@
           waveAmp: 17,
           waveSpeed: 0.85,
           initialSliderRatio: 0.66,
+          eventDelay: 4.0,
+          eventInterval: 9.8,
+          eventBoost: 27,
+          recoveryHoldSec: 1.15,
         },
         {
           id: 3,
@@ -574,6 +589,10 @@
           waveAmp: 20,
           waveSpeed: 0.98,
           initialSliderRatio: 0.68,
+          eventDelay: 3.6,
+          eventInterval: 9.0,
+          eventBoost: 30,
+          recoveryHoldSec: 1.25,
         },
         {
           id: 4,
@@ -584,6 +603,10 @@
           waveAmp: 22,
           waveSpeed: 1.1,
           initialSliderRatio: 0.7,
+          eventDelay: 3.3,
+          eventInterval: 8.4,
+          eventBoost: 33,
+          recoveryHoldSec: 1.4,
         },
         {
           id: 5,
@@ -594,6 +617,10 @@
           waveAmp: 23,
           waveSpeed: 1.22,
           initialSliderRatio: 0.72,
+          eventDelay: 3.0,
+          eventInterval: 7.8,
+          eventBoost: 36,
+          recoveryHoldSec: 1.5,
         },
       ]),
       TORQUE: Object.freeze({

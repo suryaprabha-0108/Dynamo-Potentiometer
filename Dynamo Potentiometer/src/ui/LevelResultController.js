@@ -140,9 +140,9 @@
 
       if (this.els.eyebrow) {
         this.els.eyebrow.textContent = isBackspinWin
-          ? 'BACKSPIN TORQUE CONTAINED'
+          ? 'FLYWHEEL BACKSPIN RECOVERED'
           : outcome === 'backspinTimedOut'
-            ? 'TORQUE CONTROL TIMER EXPIRED'
+            ? 'BACKSPIN RECOVERY TIMER EXPIRED'
             : isFoggyWin
           ? 'FOGGY TURBINE MASTERED'
           : outcome === 'foggyFailed'
@@ -164,7 +164,7 @@
 
       if (this.els.title) {
         this.els.title.textContent = isBackspinWin
-          ? 'Torque Control Complete!'
+          ? 'Backspin Recovery Complete!'
           : isFoggyWin
           ? 'Level 3 Victory!'
           : isTwinWin
@@ -176,11 +176,12 @@
 
       if (this.els.subtitle) {
         if (isBackspinWin) {
+          const recs = summary.recoveriesCount ?? 0;
           this.els.subtitle.textContent =
-            `All ${summary.totalStages ?? 5} Backspin Torque Control tasks cleared (+${summary.safeMaintenanceBonusTotal ?? 0} safe-range pts, +${summary.timeBonus ?? 0} time bonus).`;
+            `All ${summary.totalStages ?? 5} Flywheel Backspin Recovery tasks cleared (+${summary.recoveryBonusTotal ?? 0} recovery bonus across ${recs} event${recs === 1 ? '' : 's'}, +${summary.safeMaintenanceBonusTotal ?? 0} safe pts, +${summary.timeBonus ?? 0} time bonus).`;
         } else if (outcome === 'backspinTimedOut') {
           this.els.subtitle.textContent =
-            `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} Backspin Torque tasks before the timer ran out. Slide left to brake reverse torque and retry!`;
+            `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} Backspin Recovery tasks before timer expired. Watch pre-surge warnings and retry!`;
         } else if (isFoggyWin) {
           const surges = summary.quickRecoveriesCount ?? 0;
           this.els.subtitle.textContent =

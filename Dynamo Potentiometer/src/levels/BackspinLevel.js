@@ -1,8 +1,8 @@
 /**
- * Gameplay & Telemetry Model for Level 4: Backspin Crisis — Torque Control Challenge (Phase 22/30).
- * Combines the reverse-spinning flywheel & Backspin Torque meter from Phase 21 with
- * 5 progressive torque-control tasks, real-time safe torque range indicator, continuous
- * safe-range maintenance points, timer countdown, beginner hints, and score/progress saving.
+ * Gameplay & Telemetry Model for Level 4: Backspin Crisis — Flywheel Backspin Recovery (Phase 23/30).
+ * Combines 5 progressive Backspin Torque Control tasks (Phase 22) with sudden reverse rotation
+ * events, pre-event backspin warnings, flywheel speed indicator telemetry, a dedicated Recovery
+ * Progress meter, recovery rewards, success/failure feedback, beginner hints, and persistent saving.
  */
 (function (global) {
   'use strict';
@@ -41,7 +41,19 @@
       this.reverseTorquePct = 62;
       this.rotationDirection = 'REVERSE'; // 'REVERSE' | 'FORWARD'
       this.rotorRpm = -440;
+      this.flywheelRpm = -420;
       this.torqueStatus = 'warning'; // 'safe' | 'warning' | 'danger'
+
+      // Sudden Reverse Rotation Event & Recovery state (Phase 23)
+      this.reverseEventPhase = 'normal'; // 'normal' | 'warning' | 'active'
+      this.eventCooldownTimer = stage.eventDelay ?? 4.5;
+      this.eventWarningTimer = 0;
+      this.eventActiveTimer = 0;
+      this.eventElapsed = 0;
+      this.recoveryProgress = 0;
+      this.recoveriesCount = 0;
+      this.recoveryFailures = 0;
+      this.recoveryBonusTotal = 0;
 
       this.turbineAngle = 0;
       this.generatorAngle = 0;
@@ -80,11 +92,15 @@
         id: 1,
         label: 'Tailrace Backflow Check',
         safeMinTorque: 0,
-        safeMaxTorque: 35,
-        baseWaveMid: 62,
-        waveAmp: 16,
-        waveSpeed: 0.8,
-        initialSliderRatio: 0.62,
+        safeMaxTorque: 38,
+        baseWaveMid: 58,
+        waveAmp: 14,
+        waveSpeed: 0.72,
+        initialSliderRatio: 0.64,
+        eventDelay: 4.5,
+        eventInterval: 10.5,
+        eventBoost: 24,
+        recoveryHoldSec: 1.0,
       };
     }
 
@@ -106,6 +122,12 @@
       return Math.min(1, this.holdElapsed / dur);
     }
 
+    getRecoveryProgressPct() {
+      return Math.round(
+        (this.reverseEventPhase === 'active' ? this.recoveryProgress : this.getHoldProgress()) * 100
+      );
+    }
+
     getCompletedCount() {
       return this.status === 'completed' ? this.stages.length : this.stageIndex;
     }
@@ -122,13 +144,13 @@
       this.storage.saveLevelProgress(4, {
         visited: true,
         stagesCleared: 0,
-        phase: '22/30',
+        phase: '23/30',
         lastScore: this.score,
       });
 
       this._recomputePhysics();
       const range = this.getSafeRange();
-      this.bannerText = `TASK 1/${this.stages.length}: SLIDE LEFT (A / ←) TO HOLD TORQUE <= ${range.max}%!`;
+      this.bannerText = `TASK 1/${this.stages.length}: LOWER REVERSE TORQUE <= ${range.max}% & RECOVER REVERSE SURGES!`;
       this.bannerTone = 'info';
       this.bannerTimer = 2.8;
       this.eventBus.emit('backspin:telemetryUpdated', this.getTelemetrySnapshot());
@@ -154,26 +176,53 @@
       this.setSliderRatio(nextRatio);
     }
 
-    triggerSurgePulse() {
+    /**
+     * Trigger a sudden reverse rotation warning (leads into active reverse event & recovery test).
+     */
+    triggerReverseRotationWarning() {
       if (this.status !== 'playing') return false;
-      const tCfg = this.cfg.TORQUE || {};
-      this.surgePulseBonus = tCfg.SURGE_PULSE_BOOST ?? 26;
-      this._recomputePhysics();
-      this.audio.playFogWarningBeep();
-      this.bannerText = `PENSTOCK BACKFLOW SURGE! TORQUE ${this.reverseTorquePct}% — SLIDE LEFT TO BRAKE!`;
+      const evCfg = this.cfg.REVERSE_EVENT || {};
+      this.reverseEventPhase = 'warning';
+      this.eventWarningTimer = evCfg.WARNING_SEC ?? 2.2;
+      this.eventActiveTimer = 0;
+      this.eventElapsed = 0;
+      this.recoveryProgress = 0;
+      this.audio.playSyncWarningAlarm();
+      this.bannerText = `WARNING: SUDDEN REVERSE ROTATION EVENT IN ${this.eventWarningTimer.toFixed(1)}s — PREPARE COUNTER-BRAKE!`;
       this.bannerTone = 'danger';
-      this.bannerTimer = 2.4;
+      this.bannerTimer = 2.2;
       this.eventBus.emit('backspin:telemetryUpdated', this.getTelemetrySnapshot());
       return true;
     }
 
-    /**
-     * Explicit player lock attempt ([ENTER] or Lock button).
-     */
+    triggerSurgePulse() {
+      if (this.status !== 'playing') return false;
+      const stage = this.getCurrentStage();
+      const evCfg = this.cfg.REVERSE_EVENT || {};
+      this.surgePulseBonus = stage.eventBoost ?? this.cfg.TORQUE?.SURGE_PULSE_BOOST ?? 26;
+      if (this.reverseEventPhase !== 'active') {
+        this.reverseEventPhase = 'active';
+        this.eventWarningTimer = 0;
+        this.eventActiveTimer = evCfg.DURATION_SEC ?? 7.5;
+        this.eventElapsed = 0;
+        this.recoveryProgress = 0;
+      }
+      this._recomputePhysics();
+      this.audio.playFogWarningBeep();
+      this.bannerText = `SUDDEN REVERSE ROTATION! TORQUE ${this.reverseTorquePct}% — SLIDE LEFT TO RECOVER FLYWHEEL!`;
+      this.bannerTone = 'danger';
+      this.bannerTimer = 2.5;
+      this.eventBus.emit('backspin:telemetryUpdated', this.getTelemetrySnapshot());
+      return true;
+    }
+
     submitControl() {
       if (this.status !== 'playing') return false;
 
       if (this.isTorqueSafe()) {
+        if (this.reverseEventPhase === 'active') {
+          this._completeReverseRecovery();
+        }
         this._completeStage();
         return true;
       }
@@ -216,9 +265,11 @@
       if (this.rotationDirection === 'REVERSE') {
         const revStrength = (this.reverseTorquePct - revThresh) / Math.max(1, 100 - revThresh);
         this.rotorRpm = -Math.round(140 + revStrength * (maxRpm - 140));
+        this.flywheelRpm = Math.round(this.rotorRpm * 0.95);
       } else {
         const fwdStrength = (revThresh - this.reverseTorquePct) / Math.max(1, revThresh);
         this.rotorRpm = Math.round(180 + fwdStrength * (maxRpm - 180));
+        this.flywheelRpm = Math.round(this.rotorRpm * 0.95);
       }
 
       const range = this.getSafeRange();
@@ -247,8 +298,19 @@
         rotationDirection: this.rotationDirection,
         isReverseSpin: this.rotationDirection === 'REVERSE',
         rotorRpm: this.rotorRpm,
+        flywheelRpm: this.flywheelRpm,
         torqueStatus: this.torqueStatus,
         isTorqueDangerous: this.torqueStatus === 'danger',
+        reverseEventPhase: this.reverseEventPhase,
+        isEventWarning: this.reverseEventPhase === 'warning',
+        isEventActive: this.reverseEventPhase === 'active',
+        eventWarningTimer: this.eventWarningTimer,
+        eventActiveTimer: this.eventActiveTimer,
+        recoveryProgress: this.reverseEventPhase === 'active' ? this.recoveryProgress : this.getHoldProgress(),
+        recoveryProgressPct: this.getRecoveryProgressPct(),
+        recoveriesCount: this.recoveriesCount,
+        recoveryFailures: this.recoveryFailures,
+        recoveryBonusTotal: this.recoveryBonusTotal,
         stageNumber: Math.min(this.stages.length || 5, this.stageIndex + 1),
         completedCount: this.getCompletedCount(),
         totalStages: this.stages.length || 5,
@@ -265,14 +327,72 @@
 
     getDirectionHint() {
       const range = this.getSafeRange();
+      if (this.reverseEventPhase === 'warning') {
+        return `⚠ INCOMING REVERSE ROTATION IN ${Math.ceil(this.eventWarningTimer)}s! Slide LEFT (A / ←) early to brace!`;
+      }
+      if (this.reverseEventPhase === 'active') {
+        if (this.isTorqueSafe()) {
+          return `RECOVERING FLYWHEEL (${this.getRecoveryProgressPct()}%)! Keep holding inside Green Zone!`;
+        }
+        return `SUDDEN REVERSE SPIN (${this.flywheelRpm} RPM)! Drag slider LEFT (A / ←) under ${range.max}% to recover!`;
+      }
       if (this.isTorqueSafe()) {
         return `GREEN SAFE ZONE (${this.reverseTorquePct}% <= ${range.max}%)! Hold steady or press ENTER to lock task!`;
       }
-      if (this.torqueStatus === 'danger') {
-        return `DANGER (${this.reverseTorquePct}%)! Drag slider LEFT or hold A / ← to reduce torque under ${range.max}%!`;
-      }
       const needed = Math.max(1, this.reverseTorquePct - range.max);
       return `Need -${needed}% torque: Move slider LEFT (A / ←) until Backspin Torque <= ${range.max}%!`;
+    }
+
+    _completeReverseRecovery() {
+      const evCfg = this.cfg.REVERSE_EVENT || {};
+      const stage = this.getCurrentStage();
+      const dur = evCfg.DURATION_SEC ?? 7.5;
+      const speedRatio = Math.max(0, Math.min(1, 1 - this.eventElapsed / dur));
+      const bonus =
+        (evCfg.RECOVERY_BASE_BONUS ?? 90) +
+        Math.round((evCfg.RECOVERY_SPEED_BONUS ?? 80) * speedRatio);
+
+      this.score += bonus;
+      this.recoveryBonusTotal += bonus;
+      this.recoveriesCount += 1;
+      this.reverseEventPhase = 'normal';
+      this.eventWarningTimer = 0;
+      this.eventActiveTimer = 0;
+      this.eventElapsed = 0;
+      this.recoveryProgress = 0;
+      this.surgePulseBonus = 0;
+      this.eventCooldownTimer = stage.eventInterval ?? 9.5;
+      this.holdElapsed = Math.max(this.holdElapsed, (this.cfg.HOLD_DURATION_SEC ?? 1.2) * 0.45);
+
+      const bestRes = this.storage.saveBestScore(4, this.score);
+      this.bestScore = bestRes.bestScore;
+      this.audio.playRecoveryChime();
+      this.bannerText = `SUCCESS: FLYWHEEL RECOVERED! (+${bonus} PTS)`;
+      this.bannerTone = 'success';
+      this.bannerTimer = 2.4;
+      this._recomputePhysics();
+    }
+
+    _failReverseRecovery() {
+      const evCfg = this.cfg.REVERSE_EVENT || {};
+      const stage = this.getCurrentStage();
+      const pen = evCfg.FAIL_PENALTY ?? 30;
+      this.score = Math.max(0, this.score - pen);
+      this.recoveryFailures += 1;
+      this.reverseEventPhase = 'normal';
+      this.eventWarningTimer = 0;
+      this.eventActiveTimer = 0;
+      this.eventElapsed = 0;
+      this.recoveryProgress = 0;
+      this.surgePulseBonus = 0;
+      this.holdElapsed = 0;
+      this.eventCooldownTimer = stage.eventInterval ?? 9.5;
+
+      this.audio.playSurgeFailTone();
+      this.bannerText = `RECOVERY FAILED! REVERSE SPIN OVERRUN (-${pen} PTS) — TIP: HOLD A / ← SOONER!`;
+      this.bannerTone = 'danger';
+      this.bannerTimer = 2.6;
+      this._recomputePhysics();
     }
 
     update(dt, options = {}) {
@@ -283,7 +403,6 @@
       );
       this.sliderVelocity = Math.max(0, this.sliderVelocity - dt * 6);
 
-      // Flywheel speed changes dynamically with torque magnitude and spin direction
       const dirSign = this.rotationDirection === 'REVERSE' ? -1 : 1;
       const torqueSpeedFactor = 1.2 + (this.reverseTorquePct / 100) * 6.5;
       const spinSpeed = this.rotationDirection === 'REVERSE' ? torqueSpeedFactor : 2.1;
@@ -293,7 +412,8 @@
         (this.flywheelAngle + dirSign * (spinSpeed * 0.95 + this.sliderVelocity * 1.6) * dt) %
         (Math.PI * 2);
       this.beaconAngle =
-        (this.beaconAngle + (this.torqueStatus === 'danger' ? 6.2 : 2.6) * dt) % (Math.PI * 2);
+        (this.beaconAngle + (this.torqueStatus === 'danger' || this.reverseEventPhase !== 'normal' ? 6.2 : 2.6) * dt) %
+        (Math.PI * 2);
 
       if (this.bannerTimer > 0) {
         this.bannerTimer = Math.max(0, this.bannerTimer - dt);
@@ -318,6 +438,7 @@
       this._warnAudioCooldown = Math.max(0, this._warnAudioCooldown - dt);
 
       const tCfg = this.cfg.TORQUE || {};
+      const evCfg = this.cfg.REVERSE_EVENT || {};
       const stage = this.getCurrentStage();
       this.waveClock += dt * (stage.waveSpeed ?? tCfg.WAVE_SPEED ?? 0.85);
       const mid = stage.baseWaveMid ?? tCfg.BASE_WAVE_MID ?? 64;
@@ -325,10 +446,38 @@
       this.rawBackflowTorque =
         mid + amp * Math.sin(this.waveClock) + Math.sin(this.waveClock * 1.85 + 0.7) * 6;
 
-      if (this.surgePulseBonus > 0) {
+      // Sudden Reverse Rotation Event scheduler
+      const prevPhase = this.reverseEventPhase;
+      if (this.reverseEventPhase === 'normal') {
+        if (this.surgePulseBonus > 0) {
+          this.surgePulseBonus = Math.max(
+            0,
+            this.surgePulseBonus - (tCfg.SURGE_PULSE_DECAY_PER_SEC ?? 9.5) * dt
+          );
+        }
+        this.eventCooldownTimer = Math.max(0, this.eventCooldownTimer - dt);
+        if (this.eventCooldownTimer === 0) {
+          this.triggerReverseRotationWarning();
+        }
+      } else if (this.reverseEventPhase === 'warning') {
+        this.eventWarningTimer = Math.max(0, this.eventWarningTimer - dt);
+        if (this.eventWarningTimer === 0) {
+          this.reverseEventPhase = 'active';
+          this.eventActiveTimer = evCfg.DURATION_SEC ?? 7.5;
+          this.eventElapsed = 0;
+          this.recoveryProgress = 0;
+          this.surgePulseBonus = stage.eventBoost ?? 26;
+          this.audio.playFogWarningBeep();
+          this.bannerText = `SUDDEN REVERSE ROTATION EVENT! APPLY COUNTER-BRAKE (A / ←) TO RECOVER!`;
+          this.bannerTone = 'danger';
+          this.bannerTimer = 2.5;
+        }
+      } else if (this.reverseEventPhase === 'active') {
+        this.eventElapsed += dt;
+        this.eventActiveTimer = Math.max(0, this.eventActiveTimer - dt);
         this.surgePulseBonus = Math.max(
-          0,
-          this.surgePulseBonus - (tCfg.SURGE_PULSE_DECAY_PER_SEC ?? 9.5) * dt
+          (stage.eventBoost ?? 26) * 0.45,
+          this.surgePulseBonus - 2.4 * dt
         );
       }
 
@@ -338,9 +487,24 @@
 
       this._recomputePhysics();
 
+      if (this.reverseEventPhase === 'active') {
+        const recHold = stage.recoveryHoldSec ?? 1.1;
+        if (this.isTorqueSafe()) {
+          this.recoveryProgress = Math.min(1, this.recoveryProgress + dt / recHold);
+          if (this.recoveryProgress >= 1) {
+            this._completeReverseRecovery();
+          }
+        } else {
+          this.recoveryProgress = Math.max(0, this.recoveryProgress - dt * 0.45);
+        }
+
+        if (this.reverseEventPhase === 'active' && this.eventActiveTimer === 0) {
+          this._failReverseRecovery();
+        }
+      }
+
       const range = this.getSafeRange();
       if (this.isTorqueSafe()) {
-        // Award points smoothly for maintaining torque inside the safe range
         const ptsPerSec = this.cfg.SAFE_MAINTENANCE_POINTS_PER_SEC ?? 45;
         this._safeScoreAccum += ptsPerSec * dt;
         const wholePts = Math.floor(this._safeScoreAccum);
@@ -351,7 +515,7 @@
         }
 
         this.holdElapsed += dt;
-        if (this.holdElapsed >= (this.cfg.HOLD_DURATION_SEC ?? 1.2)) {
+        if (this.reverseEventPhase !== 'active' && this.holdElapsed >= (this.cfg.HOLD_DURATION_SEC ?? 1.2)) {
           this._completeStage();
           return;
         }
@@ -359,7 +523,7 @@
         this.holdElapsed = Math.max(0, this.holdElapsed - dt * 1.3);
       }
 
-      if (prevStatus !== 'danger' && this.torqueStatus === 'danger') {
+      if (prevStatus !== 'danger' && this.torqueStatus === 'danger' && this.reverseEventPhase === 'normal') {
         this.overLimitWarnings += 1;
         if (this._warnAudioCooldown === 0) {
           this.audio.playFogWarningBeep();
@@ -368,7 +532,7 @@
         this.bannerText = `DANGER: TORQUE ${this.reverseTorquePct}% EXCEEDS LIMIT (${range.max}%) — SLIDE LEFT (A / ←)!`;
         this.bannerTone = 'danger';
         this.bannerTimer = 2.5;
-      } else if (prevStatus === 'safe' && this.torqueStatus === 'warning') {
+      } else if (prevStatus === 'safe' && this.torqueStatus === 'warning' && this.reverseEventPhase === 'normal') {
         if (this._warnAudioCooldown === 0) {
           this.audio.playFogWarningBeep();
           this._warnAudioCooldown = 3.0;
@@ -380,6 +544,7 @@
 
       if (
         secChanged ||
+        prevPhase !== this.reverseEventPhase ||
         prevTorque !== this.reverseTorquePct ||
         prevStatus !== this.torqueStatus ||
         prevDir !== this.rotationDirection
@@ -396,7 +561,7 @@
       this.storage.saveLevelProgress(4, {
         visited: true,
         stagesCleared: this.stageIndex,
-        phase: '22/30',
+        phase: '23/30',
         lastScore: this.score,
       });
       const avgPrecision = this.precisionSamples.length
@@ -408,6 +573,8 @@
         bestScore: this.bestScore,
         isNewBest: bestRes.isNewBest,
         averageAccuracyPct: avgPrecision,
+        recoveriesCount: this.recoveriesCount,
+        recoveryBonusTotal: this.recoveryBonusTotal,
         completionTimeSec: Math.round(this.elapsedTime),
         completedStages: this.stageIndex,
         totalStages: this.stages.length,
@@ -436,7 +603,9 @@
         visited: true,
         stagesCleared: clearedNum,
         torqueControlCleared: clearedNum >= this.stages.length,
-        phase: '22/30',
+        recoveryChallengeCleared: clearedNum >= this.stages.length,
+        recoveriesCount: this.recoveriesCount,
+        phase: '23/30',
         lastScore: this.score,
       });
 
@@ -454,11 +623,13 @@
           visited: true,
           stagesCleared: this.stages.length,
           torqueControlCleared: true,
-          phase: '22/30',
+          recoveryChallengeCleared: true,
+          recoveriesCount: this.recoveriesCount,
+          phase: '23/30',
           lastScore: this.score,
         });
 
-        this.bannerText = `ALL ${this.stages.length} TORQUE CONTROL TASKS CLEARED! (+${timeBonus} TIME BONUS)`;
+        this.bannerText = `ALL ${this.stages.length} BACKSPIN RECOVERY TASKS CLEARED! (+${timeBonus} TIME BONUS)`;
         this.bannerTone = 'success';
         this.bannerTimer = 2.6;
         this.audio.playVictoryFanfare();
@@ -469,6 +640,9 @@
           isNewBest: bestRes.isNewBest,
           averageAccuracyPct: avgPrecision,
           timeBonus,
+          recoveriesCount: this.recoveriesCount,
+          recoveryFailures: this.recoveryFailures,
+          recoveryBonusTotal: this.recoveryBonusTotal,
           safeMaintenanceBonusTotal: this.safeMaintenanceBonusTotal,
           failedAttempts: this.failedAttempts,
           completionTimeSec: Math.round(this.elapsedTime),
@@ -476,7 +650,7 @@
           totalStages: this.stages.length,
         });
       } else {
-        this.bannerText = `TASK ${clearedNum}/${this.stages.length} LOCKED! +${awarded} PTS`;
+        this.bannerText = `TASK ${clearedNum}/${this.stages.length} RECOVERED! +${awarded} PTS`;
         this.bannerTone = 'success';
         this.bannerTimer = 2.2;
         this.audio.playRecoveryChime();
@@ -484,6 +658,9 @@
         const nextStage = this.getCurrentStage();
         this.sliderRatio = nextStage.initialSliderRatio ?? this.cfg.DEFAULT_SLIDER_RATIO ?? 0.65;
         this.surgePulseBonus = 0;
+        this.reverseEventPhase = 'normal';
+        this.eventCooldownTimer = nextStage.eventDelay ?? 4.0;
+        this.recoveryProgress = 0;
         this._recomputePhysics();
       }
     }

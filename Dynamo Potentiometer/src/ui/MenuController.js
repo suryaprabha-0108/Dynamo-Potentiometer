@@ -155,16 +155,22 @@
       }
 
       if (this.els.hudSurgePill && this.els.hudSurgeText) {
-        const showAlert = !safe || danger;
+        const showAlert = Boolean(
+          telemetry.isEventWarning || telemetry.isEventActive || !safe || danger
+        );
         this.els.hudSurgePill.classList.toggle('hidden', !showAlert);
         if (showAlert) {
-          this.els.hudSurgePill.classList.toggle('hud-surge--warning', true);
-          this.els.hudSurgePill.classList.toggle('hud-surge--active', false);
-          this.els.hudSurgeText.textContent = danger
-            ? `DANGER ${torquePct}%`
-            : rev
-              ? `OVER >${safeMax}%`
-              : `TRIM ${torquePct}%`;
+          this.els.hudSurgePill.classList.toggle('hud-surge--warning', !safe || telemetry.isEventWarning);
+          this.els.hudSurgePill.classList.toggle('hud-surge--active', safe && telemetry.isEventActive);
+          this.els.hudSurgeText.textContent = telemetry.isEventWarning
+            ? `REV IN ${Math.ceil(telemetry.eventWarningTimer)}s`
+            : telemetry.isEventActive
+              ? `REC ${telemetry.recoveryProgressPct}%`
+              : danger
+                ? `DANGER ${torquePct}%`
+                : rev
+                  ? `OVER >${safeMax}%`
+                  : `TRIM ${torquePct}%`;
         }
       }
     }
@@ -517,7 +523,7 @@
           remaining > 0 ? `${remaining} Sectors Offline` : 'All Sectors Unlocked';
       }
       if (this.els.menuUnlockedFooter) {
-        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 22 READY`;
+        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 23 READY`;
       }
     }
   }
