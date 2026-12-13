@@ -1,8 +1,8 @@
 /**
- * 2D Canvas Instrumentation for Level 4: Backspin Crisis (Phase 21/30).
- * Renders the animated reverse-spinning central flywheel with directional arrows,
- * prominent Backspin Torque meter, Turbine Rotation Direction gauge,
- * dangerous reverse torque warnings, and potentiometer counter-torque controls.
+ * 2D Canvas Instrumentation for Level 4: Backspin Crisis — Torque Control Challenge (Phase 22/30).
+ * Renders the animated reverse-spinning central flywheel (speed scaled dynamically to torque),
+ * 5-stage challenge progress & timer card, Safe Torque Range indicator bar, warning badges,
+ * lock/surge action buttons, and beginner hints.
  */
 (function (global) {
   'use strict';
@@ -28,10 +28,11 @@
       this.level = level;
       this.time = 0;
 
-      this.sliderTrack = { x: 472, y: 344, w: 336, h: 16 };
-      this.minusBtn = { x: 472, y: 374, w: 72, h: 32 };
-      this.plusBtn = { x: 736, y: 374, w: 72, h: 32 };
-      this.surgeTestBtn = { x: 492, y: 468, w: 296, h: 38 };
+      this.sliderTrack = { x: 472, y: 336, w: 336, h: 16 };
+      this.minusBtn = { x: 472, y: 366, w: 72, h: 30 };
+      this.plusBtn = { x: 736, y: 366, w: 72, h: 30 };
+      this.lockBtn = { x: 472, y: 476, w: 164, h: 38 };
+      this.surgeTestBtn = { x: 646, y: 476, w: 162, h: 38 };
       this.tutorialBtn = { x: 1052, y: 16, w: 196, h: 58 };
 
       this.draggingSlider = false;
@@ -58,6 +59,10 @@
 
       if (this.level.status !== 'playing') return false;
 
+      if (this._pointInRect(pt, this.lockBtn)) {
+        this.level.submitControl();
+        return true;
+      }
       if (this._pointInRect(pt, this.surgeTestBtn)) {
         this.level.triggerSurgePulse();
         return true;
@@ -82,6 +87,8 @@
       this.hoveringSlider = this.level.status === 'playing' && this._inSliderHitArea(pt);
       if (this._pointInRect(pt, this.tutorialBtn)) {
         this.hoveredButton = 'tutorial';
+      } else if (this.level.status === 'playing' && this._pointInRect(pt, this.lockBtn)) {
+        this.hoveredButton = 'lock';
       } else if (this.level.status === 'playing' && this._pointInRect(pt, this.surgeTestBtn)) {
         this.hoveredButton = 'surgeTest';
       } else if (this.level.status === 'playing' && this._pointInRect(pt, this.minusBtn)) {
@@ -145,83 +152,103 @@
     }
 
     _drawTopCards(ctx, P, snap) {
-      const statusCol =
-        snap.torqueStatus === 'danger'
+      const statusCol = snap.isTorqueSafe
+        ? COLORS.green
+        : snap.isTorqueDangerous
           ? COLORS.red
-          : snap.torqueStatus === 'warning'
-            ? COLORS.amber
-            : COLORS.green;
+          : COLORS.amber;
 
-      // 1. Score & Sector Status Card
+      // 1. Level 4 Score & Best Card
       this._drawCardShell(ctx, 32, 16, 240, 58, '#475569');
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('LEVEL 4 ENVIRONMENT', 48, 35);
+      ctx.fillText('LEVEL 4 SCORE', 48, 35);
       ctx.fillStyle = COLORS.redLight;
       ctx.textAlign = 'right';
       ctx.fillText(`BEST ${String(snap.bestScore).padStart(4, '0')}`, 256, 35);
       ctx.fillStyle = P.textLight;
-      ctx.font = 'bold 21px Consolas, monospace';
+      ctx.font = 'bold 23px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('BACKSPIN BAY', 48, 61);
+      ctx.fillText(String(snap.score).padStart(4, '0'), 48, 62);
 
-      // 2. Backspin Torque Meter Header Card
+      // 2. 5-Stage Torque Challenge Progress & Timer Card
+      const completed = snap.completedCount ?? 0;
+      const total = snap.totalStages ?? 5;
+      const activeNum = snap.stageNumber ?? 1;
       this._drawCardShell(ctx, 288, 16, 480, 58, statusCol);
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('REVERSE BACKSPIN TORQUE METER', 304, 34);
-      ctx.fillStyle =
-        snap.torqueStatus === 'danger'
-          ? COLORS.redLight
-          : snap.torqueStatus === 'warning'
-            ? COLORS.amberLight
-            : COLORS.greenLight;
+      ctx.fillText(`TORQUE TASK ${activeNum}/${total} (${completed}/${total} DONE)`, 304, 34);
+
+      ctx.fillStyle = snap.lowTimeWarning
+        ? COLORS.redLight
+        : snap.isTorqueSafe
+          ? COLORS.greenLight
+          : COLORS.amberLight;
       ctx.textAlign = 'right';
-      ctx.fillText(`${snap.reverseTorquePct}% TORQUE • ${snap.rotationDirection}`, 752, 34);
-
-      const barX = 304;
-      const barY = 44;
-      const barW = 448;
-      ctx.fillStyle = '#090e14';
-      this._roundRect(ctx, barX, barY, barW, 14, 4);
-      ctx.fill();
-      ctx.fillStyle = statusCol;
-      this._roundRect(
-        ctx,
-        barX + 2,
-        barY + 2,
-        Math.max(4, ((barW - 4) * snap.reverseTorquePct) / 100),
-        10,
-        3
+      ctx.fillText(
+        `SAFE: <=${snap.safeMaxTorque}% • TIME: ${snap.timeRemaining}s`,
+        752,
+        34
       );
-      ctx.fill();
 
-      // 3. Rotation Direction & Warning Alert Card
-      this._drawCardShell(ctx, 784, 16, 252, 58, snap.isTorqueDangerous ? COLORS.red : statusCol);
+      const segGap = 9;
+      const segW = Math.floor((448 - (total - 1) * segGap) / total);
+      for (let i = 0; i < total; i++) {
+        const sx = 304 + i * (segW + segGap);
+        const sy = 44;
+        const isDone = i < completed;
+        const isCurrent = i === this.level.stageIndex && this.level.status !== 'completed';
+        ctx.fillStyle = isDone
+          ? COLORS.green
+          : isCurrent
+            ? snap.isTorqueSafe
+              ? 'rgba(34, 197, 94, 0.36)'
+              : 'rgba(239, 68, 68, 0.35)'
+            : '#0f1722';
+        this._roundRect(ctx, sx, sy, segW, 14, 4);
+        ctx.fill();
+        if (isCurrent) {
+          ctx.strokeStyle = statusCol;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+      }
+
+      // 3. Torque Control Status & Rotation Direction Card
+      this._drawCardShell(ctx, 784, 16, 252, 58, statusCol);
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(snap.isTorqueDangerous ? '🚨 TORQUE DANGER!' : 'ROTATION DIRECTION', 800, 35);
-      ctx.fillStyle = snap.isReverseSpin ? COLORS.redLight : COLORS.cyanLight;
+      ctx.fillText(
+        snap.isTorqueSafe
+          ? '✓ TORQUE CONTROLLED'
+          : snap.isTorqueDangerous
+            ? '🚨 TORQUE DANGER!'
+            : '⚠ EXCEEDS SAFE LIMIT',
+        800,
+        35
+      );
+      ctx.fillStyle = snap.isTorqueSafe ? COLORS.greenLight : COLORS.redLight;
       ctx.font = 'bold 16px Consolas, monospace';
       ctx.fillText(
         snap.isReverseSpin
-          ? `⟲ REVERSE (${snap.rotorRpm} RPM)`
-          : `⟳ FORWARD (+${snap.rotorRpm} RPM)`,
+          ? `⟲ REV (${snap.rotorRpm} RPM)`
+          : `⟳ FWD (+${snap.rotorRpm} RPM)`,
         800,
         59
       );
 
-      // 4. Guide Toggle
+      // 4. Beginner Guide Toggle
       const tb = this.tutorialBtn;
       const tbHover = this.hoveredButton === 'tutorial';
       this._drawCardShell(ctx, tb.x, tb.y, tb.w, tb.h, tbHover ? COLORS.red : '#475569');
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('BACKSPIN BRIEFING', tb.x + tb.w / 2, tb.y + 21);
+      ctx.fillText('TORQUE GUIDE', tb.x + tb.w / 2, tb.y + 21);
       ctx.fillStyle = this.level.tutorialVisible ? COLORS.amberLight : P.textLight;
       ctx.font = 'bold 14px "Segoe UI", Arial, sans-serif';
       ctx.fillText(this.level.tutorialVisible ? 'HIDE TIP ▲' : 'SHOW TIP ▼', tb.x + tb.w / 2, tb.y + 44);
@@ -232,7 +259,7 @@
       const y = 112;
       const w = 356;
       const h = 442;
-      const borderCol = snap.isReverseSpin ? COLORS.red : COLORS.cyan;
+      const borderCol = snap.isTorqueSafe ? COLORS.green : COLORS.red;
 
       ctx.save();
       this._drawCardShell(ctx, x, y, w, h, borderCol, 14);
@@ -245,7 +272,6 @@
       ctx.font = '11px Consolas, monospace';
       ctx.fillText('PENSTOCK INTAKE DIRECTION & RPM', x + 24, y + 49);
 
-      // Animated Reverse/Forward Direction Rotor Badge
       const cx = x + w / 2;
       const cy = y + 148;
       ctx.save();
@@ -262,7 +288,7 @@
       for (let i = 0; i < 6; i++) {
         ctx.save();
         ctx.rotate((i * Math.PI) / 3);
-        ctx.fillStyle = snap.isReverseSpin ? '#b91c1c' : '#0284c7';
+        ctx.fillStyle = snap.isTorqueSafe ? '#15803d' : snap.isReverseSpin ? '#b91c1c' : '#0284c7';
         ctx.fillRect(-5, -52, 10, 28);
         ctx.restore();
       }
@@ -271,17 +297,15 @@
       ctx.fillStyle = '#111827';
       ctx.fill();
       ctx.lineWidth = 3;
-      ctx.strokeStyle = snap.isReverseSpin ? COLORS.redLight : COLORS.cyanLight;
+      ctx.strokeStyle = snap.isTorqueSafe ? COLORS.greenLight : COLORS.redLight;
       ctx.stroke();
       ctx.restore();
 
-      // Direction Arc Arrow outside ring
       ctx.save();
       ctx.strokeStyle = snap.isReverseSpin ? COLORS.amberLight : COLORS.greenLight;
       ctx.lineWidth = 3;
       ctx.beginPath();
       if (snap.isReverseSpin) {
-        // Counter-clockwise indicator arrow at top-left
         ctx.arc(cx, cy, 74, -Math.PI * 0.15, -Math.PI * 0.85, true);
       } else {
         ctx.arc(cx, cy, 74, -Math.PI * 0.85, -Math.PI * 0.15, false);
@@ -289,7 +313,6 @@
       ctx.stroke();
       ctx.restore();
 
-      // Digital Direction & RPM Box
       const boxX = x + 24;
       const boxY = y + 242;
       const boxW = w - 48;
@@ -315,7 +338,7 @@
 
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 10px Consolas, monospace';
-      ctx.fillText('SHAFT SPEED', boxX + 16, boxY + 84);
+      ctx.fillText('SHAFT SPEED (TORQUE SCALED)', boxX + 16, boxY + 84);
       ctx.fillStyle = P.textLight;
       ctx.font = 'bold 20px Consolas, monospace';
       ctx.fillText(
@@ -324,13 +347,13 @@
         boxY + 110
       );
 
-      ctx.fillStyle = snap.isReverseSpin ? COLORS.amberLight : COLORS.greenLight;
+      ctx.fillStyle = snap.isTorqueSafe ? COLORS.greenLight : COLORS.redLight;
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(
-        snap.isReverseSpin
-          ? '⚠ REVERSE BACKFLOW SPINNING TURBINE'
-          : '✓ FORWARD GENERATION STABILIZED',
+        snap.isTorqueSafe
+          ? `✓ TORQUE WITHIN SAFE LIMIT (<=${snap.safeMaxTorque}%)`
+          : '✗ EXCESS REVERSE SPIN — SLIDE LEFT',
         x + w / 2,
         y + h - 30
       );
@@ -342,33 +365,32 @@
       const y = 112;
       const w = 396;
       const h = 442;
-      const borderCol = snap.isTorqueDangerous
-        ? COLORS.red
-        : snap.isReverseSpin
-          ? COLORS.amber
-          : COLORS.green;
+      const borderCol = snap.isTorqueSafe
+        ? COLORS.green
+        : snap.isTorqueDangerous
+          ? COLORS.red
+          : COLORS.amber;
 
       ctx.save();
       this._drawCardShell(ctx, x, y, w, h, borderCol, 14);
 
+      const stage = this.level.getCurrentStage();
       ctx.fillStyle = P.textLight;
       ctx.font = 'bold 16px "Segoe UI", Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('BACKSPIN FLYWHEEL CONSOLE', x + w / 2, y + 28);
-      ctx.fillStyle = snap.isReverseSpin ? COLORS.redLight : COLORS.cyanLight;
+      ctx.fillText('TORQUE CONTROL CONSOLE', x + w / 2, y + 28);
+      ctx.fillStyle = snap.isTorqueSafe ? COLORS.greenLight : COLORS.amberLight;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.fillText(
-        snap.isReverseSpin
-          ? `FLYWHEEL ROTATION: ⟲ COUNTER-CLOCKWISE (REVERSE)`
-          : `FLYWHEEL ROTATION: ⟳ CLOCKWISE (FORWARD)`,
+        `TASK ${snap.stageNumber}/${snap.totalStages}: ${stage.label.toUpperCase()} (SAFE <=${snap.safeMaxTorque}%)`,
         x + w / 2,
         y + 46
       );
 
-      // Animated Reverse-Spinning Flywheel
+      // Animated Reverse-Spinning Flywheel (rotates faster when torque spikes!)
       const fcx = x + w / 2;
-      const fcy = y + 126;
-      const fR = 62;
+      const fcy = y + 122;
+      const fR = 58;
 
       ctx.beginPath();
       ctx.arc(fcx, fcy, fR, 0, Math.PI * 2);
@@ -384,30 +406,29 @@
       for (let i = 0; i < 6; i++) {
         ctx.save();
         ctx.rotate((i * Math.PI) / 3);
-        ctx.fillStyle = snap.isReverseSpin ? '#7f1d1d' : '#1e3a5f';
+        ctx.fillStyle = snap.isTorqueSafe ? '#15803d' : snap.isReverseSpin ? '#7f1d1d' : '#1e3a5f';
         ctx.fillRect(-5, -fR + 8, 10, fR - 18);
-        // Bright spoke tip dot so reverse rotation direction is unmistakable frame by frame
-        ctx.fillStyle = snap.isReverseSpin ? COLORS.redLight : COLORS.cyanLight;
+        ctx.fillStyle = snap.isTorqueSafe ? COLORS.greenLight : COLORS.redLight;
         ctx.beginPath();
         ctx.arc(0, -fR + 12, 3.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
       ctx.beginPath();
-      ctx.arc(0, 0, 20, 0, Math.PI * 2);
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
       ctx.fillStyle = '#0f172a';
       ctx.fill();
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = snap.isReverseSpin ? COLORS.amberLight : COLORS.cyanLight;
+      ctx.strokeStyle = snap.isTorqueSafe ? COLORS.greenLight : COLORS.amberLight;
       ctx.stroke();
       ctx.restore();
 
-      ctx.fillStyle = P.textMuted;
+      ctx.fillStyle = snap.isTorqueSafe ? COLORS.greenLight : P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.fillText(
-        `COUNTER BRAKE: ${snap.voltageA}V  •  AUXILIARY: ${snap.voltageB}V`,
+        `COUNTER BRAKE: ${snap.voltageA}V  •  SAFE PTS: +${snap.safeMaintenanceBonusTotal}`,
         fcx,
-        y + 206
+        y + 198
       );
 
       // Potentiometer Slider
@@ -433,7 +454,7 @@
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = borderCol;
       ctx.stroke();
-      ctx.fillStyle = snap.isTorqueDangerous ? COLORS.redLight : COLORS.cyanLight;
+      ctx.fillStyle = snap.isTorqueSafe ? COLORS.greenLight : COLORS.redLight;
       this._roundRect(ctx, thumb.x - 2, thumb.y - 10, 4, 20, 2);
       ctx.fill();
 
@@ -442,9 +463,52 @@
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('KEYS: A/D OR ←/→', x + w / 2, this.minusBtn.y + 21);
+      ctx.fillText('KEYS: A/D OR ←/→', x + w / 2, this.minusBtn.y + 20);
 
-      // Test Reverse Torque Surge Pulse Button (Phase 21 interactive verification)
+      // Safe Torque Hold-to-Lock Progress Bar
+      const lockX = x + 30;
+      const lockY = y + 306;
+      const lockW = w - 60;
+      const lockH = 26;
+      const holdPct = snap.holdProgress ?? 0;
+      ctx.fillStyle = '#090e14';
+      this._roundRect(ctx, lockX, lockY, lockW, lockH, 6);
+      ctx.fill();
+      ctx.strokeStyle = snap.isTorqueSafe ? COLORS.green : '#334155';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      if (holdPct > 0) {
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.36)';
+        this._roundRect(ctx, lockX + 2, lockY + 2, (lockW - 4) * holdPct, lockH - 4, 4);
+        ctx.fill();
+      }
+      ctx.fillStyle = snap.isTorqueSafe ? COLORS.greenLight : P.textMuted;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        snap.isTorqueSafe
+          ? `SAFE TORQUE LOCKING ${Math.round(holdPct * 100)}% (+PTS!)`
+          : `ENTER SAFE ZONE (<=${snap.safeMaxTorque}%) OR CLICK LOCK`,
+        x + w / 2,
+        lockY + 17
+      );
+
+      // Lock Torque & Surge Pulse Buttons
+      const lb = this.lockBtn;
+      const lbHover = this.hoveredButton === 'lock';
+      ctx.fillStyle = snap.isTorqueSafe ? (lbHover ? '#166534' : '#0c3b23') : (lbHover ? '#334155' : '#0f172a');
+      this._roundRect(ctx, lb.x, lb.y, lb.w, lb.h, 8);
+      ctx.fill();
+      ctx.strokeStyle = snap.isTorqueSafe ? COLORS.green : '#64748b';
+      ctx.lineWidth = lbHover || snap.isTorqueSafe ? 2 : 1.4;
+      ctx.stroke();
+      ctx.fillStyle = snap.isTorqueSafe ? COLORS.greenLight : P.textLight;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('✓ LOCK TORQUE [ENTER]', lb.x + lb.w / 2, lb.y + lb.h / 2);
+      ctx.textBaseline = 'alphabetic';
+
       const sb = this.surgeTestBtn;
       const sbHover = this.hoveredButton === 'surgeTest';
       ctx.fillStyle = sbHover ? '#7f1d1d' : '#450a0a';
@@ -454,16 +518,16 @@
       ctx.lineWidth = sbHover ? 2.2 : 1.5;
       ctx.stroke();
       ctx.fillStyle = COLORS.redLight;
-      ctx.font = 'bold 12px Consolas, monospace';
+      ctx.font = 'bold 11px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('⚡ SIMULATE BACKFLOW SURGE [SPACE]', sb.x + sb.w / 2, sb.y + sb.h / 2);
+      ctx.fillText('⚡ TEST SURGE [SPACE]', sb.x + sb.w / 2, sb.y + sb.h / 2);
       ctx.textBaseline = 'alphabetic';
 
       ctx.fillStyle = P.textMuted;
       ctx.font = 'bold 10px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('PHASE 21 // LEVEL 4 ENVIRONMENT ONLINE', x + w / 2, y + 422);
+      ctx.fillText(`WRONG LOCKS: ${snap.failedAttempts}  •  STAGE ${snap.stageNumber}/${snap.totalStages}`, x + w / 2, y + 422);
       ctx.restore();
     }
 
@@ -472,12 +536,9 @@
       const y = 112;
       const w = 356;
       const h = 442;
+      const safe = snap.isTorqueSafe;
       const danger = snap.isTorqueDangerous;
-      const borderCol = danger
-        ? COLORS.red
-        : snap.torqueStatus === 'warning'
-          ? COLORS.amber
-          : COLORS.green;
+      const borderCol = safe ? COLORS.green : danger ? COLORS.red : COLORS.amber;
 
       ctx.save();
       this._drawCardShell(ctx, x, y, w, h, borderCol, 14);
@@ -488,9 +549,8 @@
       ctx.fillText('BACKSPIN TORQUE', x + 24, y + 32);
       ctx.fillStyle = P.textMuted;
       ctx.font = '11px Consolas, monospace';
-      ctx.fillText('REVERSE PENSTOCK LOAD METER', x + 24, y + 49);
+      ctx.fillText(`TARGET SAFE RANGE: 0% – ${snap.safeMaxTorque}%`, x + 24, y + 49);
 
-      // Vertical-style Industrial Torque Gauge Box
       const gx = x + 24;
       const gy = y + 84;
       const gw = w - 48;
@@ -507,15 +567,11 @@
       ctx.textAlign = 'center';
       ctx.fillText('CURRENT REVERSE TORQUE', gx + gw / 2, gy + 28);
 
-      ctx.fillStyle = danger
-        ? COLORS.redLight
-        : snap.torqueStatus === 'warning'
-          ? COLORS.amberLight
-          : COLORS.greenLight;
+      ctx.fillStyle = safe ? COLORS.greenLight : danger ? COLORS.redLight : COLORS.amberLight;
       ctx.font = 'bold 46px Consolas, monospace';
       ctx.fillText(`${snap.reverseTorquePct}%`, gx + gw / 2, gy + 84);
 
-      // Wide horizontal Backspin Torque Gauge Bar inside panel
+      // Torque Bar with highlighted GREEN SAFE RANGE zone + Safe Limit Divider
       const mbX = gx + 20;
       const mbY = gy + 114;
       const mbW = gw - 40;
@@ -523,50 +579,58 @@
       ctx.fillStyle = '#111827';
       this._roundRect(ctx, mbX, mbY, mbW, mbH, 7);
       ctx.fill();
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
 
-      const fillCol = danger ? COLORS.red : snap.torqueStatus === 'warning' ? COLORS.amber : COLORS.green;
+      // Green Safe Torque Range background zone
+      const safeZoneW = (mbW * snap.safeMaxTorque) / 100;
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.24)';
+      this._roundRect(ctx, mbX + 2, mbY + 2, Math.max(8, safeZoneW - 2), mbH - 4, 5);
+      ctx.fill();
+
+      // Current Torque Fill
+      const fillCol = safe ? COLORS.green : danger ? COLORS.red : COLORS.amber;
       ctx.fillStyle = fillCol;
       this._roundRect(
         ctx,
         mbX + 3,
-        mbY + 3,
+        mbY + 6,
         Math.max(4, ((mbW - 6) * snap.reverseTorquePct) / 100),
-        mbH - 6,
-        5
+        mbH - 12,
+        4
       );
       ctx.fill();
 
-      // Danger Threshold marker line at 78%
-      const threshX = mbX + (mbW * (this.level.cfg.TORQUE?.DANGER_THRESHOLD ?? 78)) / 100;
-      ctx.strokeStyle = '#f8fafc';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(threshX, mbY - 5);
-      ctx.lineTo(threshX, mbY + mbH + 5);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.5;
+      this._roundRect(ctx, mbX, mbY, mbW, mbH, 7);
       ctx.stroke();
 
-      ctx.fillStyle = danger ? COLORS.redLight : P.textMuted;
+      // Safe Limit Marker Line
+      const safeLineX = mbX + safeZoneW;
+      ctx.strokeStyle = COLORS.greenLight;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(safeLineX, mbY - 6);
+      ctx.lineTo(safeLineX, mbY + mbH + 6);
+      ctx.stroke();
+
+      ctx.fillStyle = safe ? COLORS.greenLight : danger ? COLORS.redLight : COLORS.amberLight;
       ctx.font = 'bold 11px Consolas, monospace';
       ctx.fillText(
-        danger
-          ? '🚨 DANGEROUS REVERSE TORQUE (>78%)'
-          : snap.torqueStatus === 'warning'
-            ? '⚠ ELEVATED BACKSPIN TORQUE'
-            : '✓ REVERSE TORQUE CONTAINED',
+        safe
+          ? `✓ SAFE RANGE MAINTAINED (<=${snap.safeMaxTorque}%)`
+          : danger
+            ? `🚨 EXCEEDS SAFE LIMIT BY +${snap.reverseTorquePct - snap.safeMaxTorque}%!`
+            : `⚠ ABOVE SAFE LIMIT (TARGET <=${snap.safeMaxTorque}%)`,
         gx + gw / 2,
         gy + 178
       );
 
-      // Alert Lamp Box
-      const pulse = danger ? 0.55 + 0.45 * Math.sin(this.time * 10) : 0.2;
-      ctx.fillStyle = danger
-        ? `rgba(239, 68, 68, ${pulse.toFixed(2)})`
-        : snap.torqueStatus === 'warning'
-          ? 'rgba(245, 158, 11, 0.2)'
-          : 'rgba(34, 197, 94, 0.18)';
+      const pulse = danger ? 0.55 + 0.45 * Math.sin(this.time * 10) : 0.22;
+      ctx.fillStyle = safe
+        ? 'rgba(34, 197, 94, 0.22)'
+        : danger
+          ? `rgba(239, 68, 68, ${pulse.toFixed(2)})`
+          : 'rgba(245, 158, 11, 0.2)';
       this._roundRect(ctx, gx + 20, gy + 196, gw - 40, 36, 7);
       ctx.fill();
       ctx.strokeStyle = borderCol;
@@ -576,20 +640,20 @@
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.fillText(
-        danger
-          ? 'WARNING: BACKSPIN DANGER!'
-          : snap.torqueStatus === 'warning'
-            ? 'ALERT: APPLY COUNTER BRAKE'
-            : 'STATUS: SAFE RANGE',
+        safe
+          ? 'FEEDBACK: OPTIMAL TORQUE'
+          : danger
+            ? 'WARNING: BACKSPIN DANGER!'
+            : 'WARNING: EXCEEDS SAFE LIMIT!',
         gx + gw / 2,
         gy + 219
       );
 
-      ctx.fillStyle = P.textMuted;
+      ctx.fillStyle = safe ? COLORS.greenLight : P.textMuted;
       ctx.font = 'bold 12px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(
-        danger ? 'SLIDE LEFT (A / ←) TO BRAKE' : 'RAW BACKFLOW: ' + snap.rawBackflowTorque + '%',
+        safe ? '+45 PTS/SEC SAFE BONUS ACTIVE' : `SLIDE LEFT (A / ←) TO LOWER UNDER ${snap.safeMaxTorque}%`,
         x + w / 2,
         y + h - 30
       );
@@ -602,7 +666,7 @@
       ctx.globalAlpha = alpha;
       ctx.font = 'bold 13px Consolas, monospace';
       const measured = ctx.measureText(this.level.bannerText || '').width;
-      const bw = Math.max(440, Math.min(760, Math.ceil(measured) + 44));
+      const bw = Math.max(440, Math.min(780, Math.ceil(measured) + 44));
       const bh = 38;
       const bx = (DynamoGame.CONFIG.LOGICAL_WIDTH - bw) / 2;
       const by = 80;
@@ -628,29 +692,29 @@
       const bh = 116;
 
       ctx.save();
-      this._drawCardShell(ctx, bx, by, bw, bh, COLORS.red, 10);
+      this._drawCardShell(ctx, bx, by, bw, bh, snap.isTorqueSafe ? COLORS.green : COLORS.red, 10);
 
       ctx.fillStyle = COLORS.redLight;
       ctx.font = 'bold 13px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('LEVEL 4 ENVIRONMENT // BACKSPIN CRISIS MONITOR', bx + 20, by + 26);
+      ctx.fillText('LEVEL 4 GUIDE // BACKSPIN TORQUE CONTROL CHALLENGE (5 TASKS)', bx + 20, by + 26);
 
       ctx.fillStyle = P.textLight;
       ctx.font = '14px "Segoe UI", Arial, sans-serif';
       ctx.fillText(
-        '1. Penstock water backflow drives the flywheel in REVERSE (⟲). Monitor the Backspin Torque meter and Rotation Direction indicators.',
+        `1. Keep Backspin Torque inside the green Safe Range (0%–${snap.safeMaxTorque}%) using slider / A & ← keys to slow reverse spin and earn bonus pts.`,
         bx + 20,
         by + 52
       );
       ctx.fillText(
-        '2. Slide Left (A / ←) to apply counter-brake excitation and lower dangerous reverse torque, or press [SPACE] to simulate a backflow surge.',
+        '2. Hold steady inside the green zone for 1.2s or press [ENTER] to lock each of the 5 progressive tasks before the 110s timer runs out!',
         bx + 20,
         by + 74
       );
 
-      ctx.fillStyle = snap.isTorqueDangerous ? COLORS.redLight : snap.isReverseSpin ? COLORS.amberLight : COLORS.greenLight;
+      ctx.fillStyle = snap.isTorqueSafe ? COLORS.greenLight : COLORS.amberLight;
       ctx.font = 'bold 12px Consolas, monospace';
-      ctx.fillText(`LIVE STATUS: ${this.level.getDirectionHint()}`, bx + 20, by + 100);
+      ctx.fillText(`BEGINNER HINT: ${this.level.getDirectionHint()}`, bx + 20, by + 100);
       ctx.restore();
     }
 

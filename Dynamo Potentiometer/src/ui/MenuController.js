@@ -104,60 +104,67 @@
 
     _updateBackspinHud(telemetry) {
       if (!telemetry || this.state.activeLevelId !== 4) return;
+      const safe = Boolean(telemetry.isTorqueSafe);
       const danger = Boolean(telemetry.isTorqueDangerous);
       const rev = Boolean(telemetry.isReverseSpin);
       const torquePct = Math.round(telemetry.reverseTorquePct ?? 0);
+      const safeMax = telemetry.safeMaxTorque ?? 35;
       const safetyPct = Math.max(0, 100 - torquePct);
 
       if (this.els.hudStatusLed) {
-        this.els.hudStatusLed.classList.toggle('status-led--green', !rev && !danger);
-        this.els.hudStatusLed.classList.toggle('status-led--amber', rev && !danger);
+        this.els.hudStatusLed.classList.toggle('status-led--green', safe);
+        this.els.hudStatusLed.classList.toggle('status-led--amber', !safe && !danger);
         this.els.hudStatusLed.classList.toggle('status-led--red', danger);
       }
 
       if (this.els.hudStatusText) {
-        this.els.hudStatusText.classList.toggle('hud-status-text--balanced', !rev && !danger);
-        this.els.hudStatusText.classList.toggle('hud-status-text--warning', rev || danger);
-        const dirIcon = rev ? '⟲ REV' : '⟳ FWD';
-        this.els.hudStatusText.textContent = `${dirIcon} ${telemetry.rotorRpm > 0 ? '+' : ''}${telemetry.rotorRpm} RPM`;
+        this.els.hudStatusText.classList.toggle('hud-status-text--balanced', safe);
+        this.els.hudStatusText.classList.toggle('hud-status-text--warning', !safe);
+        const stateTag = safe ? 'SAFE' : danger ? 'DANGER' : 'HIGH';
+        this.els.hudStatusText.textContent = `TRQ ${torquePct}% (<= ${safeMax}%) — ${stateTag}`;
       }
 
       if (this.els.hudStabilityBar) {
         this.els.hudStabilityBar.style.width = `${safetyPct}%`;
-        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--stable', !rev && !danger);
-        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--unstable', rev && !danger);
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--stable', safe);
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--unstable', !safe && !danger);
         this.els.hudStabilityBar.classList.toggle('hud-stability-fill--critical', danger);
       }
 
       if (this.els.hudStabilityPct) {
-        this.els.hudStabilityPct.textContent = `${torquePct}% TRQ`;
-        this.els.hudStabilityPct.classList.toggle('hud-stability-pct--stable', !rev && !danger);
+        this.els.hudStabilityPct.textContent = `${safetyPct}%`;
+        this.els.hudStabilityPct.classList.toggle('hud-stability-pct--stable', safe);
         this.els.hudStabilityPct.classList.toggle('hud-stability-pct--critical', danger);
       }
 
       if (this.els.hudChallengeProgress) {
-        this.els.hudChallengeProgress.textContent = rev ? 'CCW ⟲' : 'CW ⟳';
+        this.els.hudChallengeProgress.textContent = `${telemetry.stageNumber ?? 1}/${telemetry.totalStages ?? 5}`;
         this.els.hudChallengeProgress.parentElement?.classList.remove('hud-pill--master');
         const prefixNode = this.els.hudChallengeProgress.previousSibling;
         if (prefixNode && prefixNode.nodeType === 3) {
-          prefixNode.textContent = 'SPIN ';
+          prefixNode.textContent = 'CH ';
         }
       }
 
       if (this.els.hudTimer) {
-        this.els.hudTimer.textContent = 'ENV 04';
-        this.els.hudTimer.classList.remove('hud-timer--warning');
+        const secs = Math.max(0, Number(telemetry.timeRemaining ?? 110));
+        const mins = Math.floor(secs / 60);
+        const rem = secs % 60;
+        this.els.hudTimer.textContent = `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+        this.els.hudTimer.classList.toggle('hud-timer--warning', Boolean(telemetry.lowTimeWarning));
       }
 
       if (this.els.hudSurgePill && this.els.hudSurgeText) {
-        const showAlert = danger || telemetry.torqueStatus === 'warning';
+        const showAlert = !safe || danger;
         this.els.hudSurgePill.classList.toggle('hidden', !showAlert);
         if (showAlert) {
           this.els.hudSurgePill.classList.toggle('hud-surge--warning', true);
           this.els.hudSurgePill.classList.toggle('hud-surge--active', false);
           this.els.hudSurgeText.textContent = danger
             ? `DANGER ${torquePct}%`
-            : `BACKSPIN ${torquePct}%`;
+            : rev
+              ? `OVER >${safeMax}%`
+              : `TRIM ${torquePct}%`;
         }
       }
     }
@@ -510,7 +517,7 @@
           remaining > 0 ? `${remaining} Sectors Offline` : 'All Sectors Unlocked';
       }
       if (this.els.menuUnlockedFooter) {
-        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 21 READY`;
+        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 22 READY`;
       }
     }
   }

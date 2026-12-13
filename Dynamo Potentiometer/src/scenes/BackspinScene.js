@@ -83,10 +83,18 @@
           } else if (!isRepeat && (evt.code === 'Space' || key === ' ')) {
             evt.originalEvent?.preventDefault?.();
             this.backspinLevel.triggerSurgePulse();
+          } else if (!isRepeat && key === 'Enter') {
+            evt.originalEvent?.preventDefault?.();
+            this.backspinLevel.submitControl();
           }
         }),
         this.eventBus.on('backspin:beginMission', () => {
           this.backspinLevel.beginMission();
+        }),
+        this.eventBus.on('backspin:requestRetry', () => {
+          this.backspinLevel.reset();
+          this.backspinLevel.beginMission();
+          this.eventBus.emit('backspin:reset');
         })
       );
     }

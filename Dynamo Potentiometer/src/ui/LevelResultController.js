@@ -66,6 +66,14 @@
         this._show('foggyFailed', summary);
       });
 
+      this.eventBus.on('backspin:completed', (summary) => {
+        this._show('backspinComplete', summary);
+      });
+
+      this.eventBus.on('backspin:timedOut', (summary) => {
+        this._show('backspinTimedOut', summary);
+      });
+
       this.eventBus.on('training:reset', () => {
         this.hide();
       });
@@ -78,6 +86,10 @@
         this.hide();
       });
 
+      this.eventBus.on('backspin:reset', () => {
+        this.hide();
+      });
+
       this.eventBus.on('state:screenChanged', ({ screen }) => {
         if (screen !== 'game') {
           this.hide();
@@ -86,7 +98,9 @@
 
       this.els.btnRetry?.addEventListener('click', () => {
         this.hide();
-        if (this.state.activeLevelId === 3) {
+        if (this.state.activeLevelId === 4) {
+          this.eventBus.emit('backspin:requestRetry');
+        } else if (this.state.activeLevelId === 3) {
           this.eventBus.emit('foggy:requestRetry');
         } else if (this.state.activeLevelId === 2) {
           this.eventBus.emit('twinMotor:requestRetry');
@@ -108,10 +122,15 @@
 
     _show(outcome, summary) {
       if (!this.els.modal) return;
-      const isComplete = outcome === 'completed' || outcome === 'twinComplete' || outcome === 'foggyComplete';
+      const isComplete =
+        outcome === 'completed' ||
+        outcome === 'twinComplete' ||
+        outcome === 'foggyComplete' ||
+        outcome === 'backspinComplete';
       const isTwin = outcome === 'twinComplete' || outcome === 'twinTimedOut';
       const isTwinWin = outcome === 'twinComplete';
       const isFoggyWin = outcome === 'foggyComplete';
+      const isBackspinWin = outcome === 'backspinComplete';
 
       if (this.els.card) {
         this.els.card.classList.toggle('result-card--complete', isComplete);
@@ -120,7 +139,11 @@
       }
 
       if (this.els.eyebrow) {
-        this.els.eyebrow.textContent = isFoggyWin
+        this.els.eyebrow.textContent = isBackspinWin
+          ? 'BACKSPIN TORQUE CONTAINED'
+          : outcome === 'backspinTimedOut'
+            ? 'TORQUE CONTROL TIMER EXPIRED'
+            : isFoggyWin
           ? 'FOGGY TURBINE MASTERED'
           : outcome === 'foggyFailed'
             ? 'TURBINE STABILITY COLLAPSED'
@@ -140,7 +163,9 @@
       }
 
       if (this.els.title) {
-        this.els.title.textContent = isFoggyWin
+        this.els.title.textContent = isBackspinWin
+          ? 'Torque Control Complete!'
+          : isFoggyWin
           ? 'Level 3 Victory!'
           : isTwinWin
             ? 'Level 2 Victory!'
@@ -150,7 +175,13 @@
       }
 
       if (this.els.subtitle) {
-        if (isFoggyWin) {
+        if (isBackspinWin) {
+          this.els.subtitle.textContent =
+            `All ${summary.totalStages ?? 5} Backspin Torque Control tasks cleared (+${summary.safeMaintenanceBonusTotal ?? 0} safe-range pts, +${summary.timeBonus ?? 0} time bonus).`;
+        } else if (outcome === 'backspinTimedOut') {
+          this.els.subtitle.textContent =
+            `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} Backspin Torque tasks before the timer ran out. Slide left to brake reverse torque and retry!`;
+        } else if (isFoggyWin) {
           const surges = summary.quickRecoveriesCount ?? 0;
           this.els.subtitle.textContent =
             `All 5 Stability tasks and 5 Final Foggy Mission stages mastered (+${summary.stabilityBonusTotal ?? 0} stability, +${summary.recoveryBonusTotal ?? 0} recovery across ${surges} surge${surges === 1 ? '' : 's'}, +${summary.timeBonus ?? 0} time bonus).`;

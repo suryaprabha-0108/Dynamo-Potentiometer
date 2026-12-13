@@ -236,16 +236,24 @@
         return true;
       }
 
-      const penalty = this.cfg.WRONG_SUBMIT_PENALTY ?? 40;
+      const penalty = this.cfg.WRONG_SUBMIT_PENALTY ?? 25;
       this.score = Math.max(0, this.score - penalty);
       this.failedAttempts += 1;
       this.holdElapsed = 0;
       this.audio.playSurgeFailTone();
 
       const err = this.calibration?.maxError ?? 0;
-      this.bannerText = `FAILURE: VOLTAGE MISMATCH (OFF BY ±${err}V)! -${penalty} PTS`;
+      const stage = this.getCurrentStage();
+      const hiddenSide = stage?.hiddenSide || 'none';
+      const tipText =
+        this.fogState?.readoutsHidden && hiddenSide !== 'none'
+          ? 'TIP: Press [SPACE] / CLEAR FOG first to reveal targets!'
+          : this.voltageA < this.targetA
+            ? `TIP: Slide LEFT (A / ←) to raise Motor A toward ${this.targetA}V!`
+            : `TIP: Slide RIGHT (D / →) to raise Motor B toward ${this.targetB}V!`;
+      this.bannerText = `OFF BY ±${err}V! ${tipText} (-${penalty} PTS)`;
       this.bannerTone = 'danger';
-      this.bannerTimer = 2.4;
+      this.bannerTimer = 2.8;
       this.eventBus.emit('foggy:telemetryUpdated', this.getTelemetrySnapshot());
       return false;
     }
@@ -566,17 +574,17 @@
       }
 
       // Apply dangerous fog overrun failure penalty if critical fog persists unchecked
-      const dangerWindow = this.cfg.DANGER_FAIL_WINDOW_SEC ?? 5.0;
+      const dangerWindow = this.cfg.DANGER_FAIL_WINDOW_SEC ?? 7.0;
       if (this.fogSystem.dangerTimer >= dangerWindow) {
         this.fogSystem.dangerTimer = 0;
-        const pen = this.cfg.DANGER_FAIL_PENALTY ?? 35;
+        const pen = this.cfg.DANGER_FAIL_PENALTY ?? 25;
         this.score = Math.max(0, this.score - pen);
         this.fogOverruns += 1;
         this.holdElapsed = 0;
         this.audio.playSurgeFailTone();
-        this.bannerText = `FOG OVERRUN FAILURE! VISIBILITY LOST (-${pen} PTS)`;
+        this.bannerText = `CRITICAL FOG OVERRUN (-${pen} PTS) — TIP: PRESS [SPACE] OR COUNTER VOLTAGE!`;
         this.bannerTone = 'danger';
-        this.bannerTimer = 2.4;
+        this.bannerTimer = 2.6;
         this.eventBus.emit('foggy:telemetryUpdated', this.getTelemetrySnapshot());
       }
 
