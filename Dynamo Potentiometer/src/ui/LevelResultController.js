@@ -74,6 +74,10 @@
         this._show('backspinTimedOut', summary);
       });
 
+      this.eventBus.on('backspin:failed', (summary) => {
+        this._show('backspinFailed', summary);
+      });
+
       this.eventBus.on('training:reset', () => {
         this.hide();
       });
@@ -140,10 +144,16 @@
 
       if (this.els.eyebrow) {
         this.els.eyebrow.textContent = isBackspinWin
-          ? 'FLYWHEEL BACKSPIN RECOVERED'
-          : outcome === 'backspinTimedOut'
-            ? 'BACKSPIN RECOVERY TIMER EXPIRED'
-            : isFoggyWin
+          ? 'BACKSPIN CRISIS MASTERED'
+          : outcome === 'backspinFailed'
+            ? summary.failureReason === 'overload'
+              ? 'TURBINE THERMAL OVERLOAD TRIP'
+              : 'TORQUE SAFETY COLLAPSED'
+            : outcome === 'backspinTimedOut'
+              ? summary.isFinalMission
+                ? 'FINAL BACKSPIN COUNTDOWN EXPIRED'
+                : 'BACKSPIN TIMER EXPIRED'
+              : isFoggyWin
           ? 'FOGGY TURBINE MASTERED'
           : outcome === 'foggyFailed'
             ? 'TURBINE STABILITY COLLAPSED'
@@ -164,7 +174,7 @@
 
       if (this.els.title) {
         this.els.title.textContent = isBackspinWin
-          ? 'Backspin Recovery Complete!'
+          ? 'Level 4 Victory!'
           : isFoggyWin
           ? 'Level 3 Victory!'
           : isTwinWin
@@ -177,11 +187,21 @@
       if (this.els.subtitle) {
         if (isBackspinWin) {
           const recs = summary.recoveriesCount ?? 0;
+          const shuts = summary.shutdownsCount ?? 0;
           this.els.subtitle.textContent =
-            `All ${summary.totalStages ?? 5} Flywheel Backspin Recovery tasks cleared (+${summary.recoveryBonusTotal ?? 0} recovery bonus across ${recs} event${recs === 1 ? '' : 's'}, +${summary.safeMaintenanceBonusTotal ?? 0} safe pts, +${summary.timeBonus ?? 0} time bonus).`;
+            `All 5 Recovery tasks and 5 Final Backspin Mission stages mastered (+${summary.overloadBonusTotal ?? 0} safety, +${summary.recoveryBonusTotal ?? 0} recovery across ${recs} events, +${summary.shutdownBonusTotal ?? 0} shutdown saves across ${shuts}, +${summary.timeBonus ?? 0} time bonus).`;
+        } else if (outcome === 'backspinFailed') {
+          const stageLabel = summary.isFinalMission
+            ? `Final Mission stage ${(summary.finalCompletedCount ?? 0) + 1}/${summary.finalTotalStages ?? 5}`
+            : `task ${(summary.completedStages ?? 0) + 1}/${summary.totalStages ?? 5}`;
+          this.els.subtitle.textContent =
+            summary.failureReason === 'overload'
+              ? `Turbine temperature tripped overload (>=112°C) at ${stageLabel}. Use [E] Emergency Shutdown or slide LEFT sooner!`
+              : `Torque Safety collapsed to 0% at ${stageLabel}. Keep torque inside green safe limit and retry!`;
         } else if (outcome === 'backspinTimedOut') {
-          this.els.subtitle.textContent =
-            `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} Backspin Recovery tasks before timer expired. Watch pre-surge warnings and retry!`;
+          this.els.subtitle.textContent = summary.isFinalMission
+            ? `Reached Final Backspin Mission (${summary.finalCompletedCount ?? 0}/${summary.finalTotalStages ?? 5}). Retry to unlock Level 5!`
+            : `Cleared ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} Backspin Recovery tasks before timer expired. Watch pre-surge warnings and retry!`;
         } else if (isFoggyWin) {
           const surges = summary.quickRecoveriesCount ?? 0;
           this.els.subtitle.textContent =
@@ -222,15 +242,21 @@
       }
 
       if (this.els.unlockBanner) {
-        const showUnlock = outcome === 'completed' || outcome === 'twinComplete' || outcome === 'foggyComplete';
+        const showUnlock =
+          outcome === 'completed' ||
+          outcome === 'twinComplete' ||
+          outcome === 'foggyComplete' ||
+          outcome === 'backspinComplete';
         this.els.unlockBanner.classList.toggle('hidden', !showUnlock);
         if (showUnlock) {
           const bannerText =
-            outcome === 'foggyComplete'
-              ? 'LEVEL 4 UNLOCKED: <strong>Backspin Crisis</strong> is now available in Level Selection!'
-              : outcome === 'twinComplete'
-                ? 'LEVEL 3 UNLOCKED: <strong>Foggy Turbine</strong> is now available in Level Selection!'
-                : 'LEVEL 2 UNLOCKED: <strong>Twin Motor Challenge</strong> is now available in Level Selection!';
+            outcome === 'backspinComplete'
+              ? 'LEVEL 5 UNLOCKED: <strong>Final Power Restoration</strong> is now available in Level Selection!'
+              : outcome === 'foggyComplete'
+                ? 'LEVEL 4 UNLOCKED: <strong>Backspin Crisis</strong> is now available in Level Selection!'
+                : outcome === 'twinComplete'
+                  ? 'LEVEL 3 UNLOCKED: <strong>Foggy Turbine</strong> is now available in Level Selection!'
+                  : 'LEVEL 2 UNLOCKED: <strong>Twin Motor Challenge</strong> is now available in Level Selection!';
           this.els.unlockBanner.innerHTML = `<span class="unlock-banner-icon" aria-hidden="true">&#9889;</span><span>${bannerText}</span>`;
         }
       }

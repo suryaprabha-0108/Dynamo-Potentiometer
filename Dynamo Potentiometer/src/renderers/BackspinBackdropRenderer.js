@@ -18,6 +18,8 @@
       this.reverseTorquePct = 62;
       this.isReverse = true;
       this.isDanger = false;
+      this.isOverload = false;
+      this.isShutdown = false;
     }
 
     setState({
@@ -27,6 +29,8 @@
       reverseTorquePct = 62,
       isReverse = true,
       isDanger = false,
+      isOverload = false,
+      isShutdown = false,
     } = {}) {
       this.turbineAngle = turbineAngle;
       this.generatorAngle = generatorAngle;
@@ -34,6 +38,8 @@
       this.reverseTorquePct = reverseTorquePct;
       this.isReverse = Boolean(isReverse);
       this.isDanger = Boolean(isDanger);
+      this.isOverload = Boolean(isOverload);
+      this.isShutdown = Boolean(isShutdown);
     }
 
     update(dt) {
@@ -60,11 +66,15 @@
       ctx.fillRect(0, 0, W, H);
 
       // Dramatic ambient radial core ember glow behind turbine
-      const glowAlpha = this.isDanger ? 0.28 : this.isReverse ? 0.16 : 0.12;
+      const glowAlpha = this.isOverload ? 0.34 : this.isDanger ? 0.28 : this.isReverse ? 0.16 : 0.12;
       const halo = ctx.createRadialGradient(W / 2, 280, 40, W / 2, 280, 460);
       halo.addColorStop(
         0,
-        this.isReverse ? `rgba(239, 68, 68, ${glowAlpha})` : `rgba(34, 211, 238, ${glowAlpha})`
+        this.isShutdown
+          ? 'rgba(56, 189, 248, 0.14)'
+          : this.isReverse || this.isOverload
+            ? `rgba(239, 68, 68, ${glowAlpha})`
+            : `rgba(34, 211, 238, ${glowAlpha})`
       );
       halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = halo;

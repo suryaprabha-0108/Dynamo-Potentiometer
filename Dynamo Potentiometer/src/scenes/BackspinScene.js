@@ -82,7 +82,10 @@
             if (!isRepeat) this.backspinLevel.nudgeSlider(step);
           } else if (!isRepeat && (evt.code === 'Space' || key === ' ')) {
             evt.originalEvent?.preventDefault?.();
-            this.backspinLevel.triggerSurgePulse();
+            this.backspinLevel.triggerOverloadEvent();
+          } else if (!isRepeat && (key === 'e' || key === 'E')) {
+            evt.originalEvent?.preventDefault?.();
+            this.backspinLevel.triggerEmergencyShutdown();
           } else if (!isRepeat && key === 'Enter') {
             evt.originalEvent?.preventDefault?.();
             this.backspinLevel.submitControl();
@@ -158,6 +161,8 @@
         reverseTorquePct: this.backspinLevel.reverseTorquePct,
         isReverse: this.backspinLevel.rotationDirection === 'REVERSE',
         isDanger: this.backspinLevel.torqueStatus === 'danger',
+        isOverload: this.backspinLevel.thermalStatus === 'overload',
+        isShutdown: this.backspinLevel.shutdownActive,
       });
       this.backdropRenderer.update(dt);
     }
