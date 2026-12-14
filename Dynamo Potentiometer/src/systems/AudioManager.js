@@ -11,6 +11,9 @@
     constructor() {
       this._ctx = null;
       this.muted = false;
+      this.musicEnabled = true;
+      this._musicTimerId = null;
+      this._musicStep = 0;
     }
 
     _ensureContext() {
@@ -32,7 +35,61 @@
 
     toggleMute() {
       this.muted = !this.muted;
+      if (this.muted) {
+        this.stopMusic();
+      } else if (this.musicEnabled) {
+        this.startMusic();
+      }
       return this.muted;
+    }
+
+    /** Subtle ambient hydroelectric generator synth pad background music. */
+    startMusic() {
+      if (this.muted || !this.musicEnabled || this._musicTimerId !== null) return;
+      const notes = [130.81, 164.81, 196.0, 246.94, 196.0, 164.81, 146.83, 196.0];
+      const tick = () => {
+        if (this.muted || !this.musicEnabled) return;
+        const ctx = this._ensureContext();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime;
+          const freq = notes[this._musicStep % notes.length];
+          this._musicStep += 1;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.0005, now);
+          gain.gain.exponentialRampToValueAtTime(0.018, now + 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.72);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.74);
+        } catch (_) {
+          // Ignore Web Audio autoplay blocks cleanly
+        }
+      };
+
+      tick();
+      this._musicTimerId = global.setInterval(tick, 750);
+    }
+
+    stopMusic() {
+      if (this._musicTimerId !== null) {
+        global.clearInterval(this._musicTimerId);
+        this._musicTimerId = null;
+      }
+    }
+
+    toggleMusic() {
+      this.musicEnabled = !this.musicEnabled;
+      if (this.musicEnabled && !this.muted) {
+        this.startMusic();
+      } else {
+        this.stopMusic();
+      }
+      return this.musicEnabled;
     }
 
     /** Short industrial warning beep during surge countdown. */

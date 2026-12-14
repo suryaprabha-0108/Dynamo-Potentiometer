@@ -156,14 +156,6 @@
         this._triggerLockedFeedback(level, cardEl);
         return;
       }
-      if (level.id >= 5) {
-        if (this.els.feedbackBanner) {
-          this.els.feedbackBanner.textContent =
-            `${level.code} (${level.name}) is UNLOCKED! Sector turbine controls open in an upcoming phase.`;
-          this.els.feedbackBanner.classList.remove('level-feedback--alert');
-        }
-        return;
-      }
       this.state.startLevel(level.id);
     }
 

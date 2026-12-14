@@ -41,12 +41,12 @@
 
       this._unsubscribers.push(
         this.input.on('down', (pt) => {
-          if (this.state.instructionsOpen || this.foggyLevel.introOpen) return;
+          if (this.state.isGameplayPaused() || this.foggyLevel.introOpen) return;
           this.foggyRenderer.handlePointerDown(pt);
           this._updateCursor();
         }),
         this.input.on('move', (pt) => {
-          if (this.state.instructionsOpen || this.foggyLevel.introOpen) return;
+          if (this.state.isGameplayPaused() || this.foggyLevel.introOpen) return;
           this.foggyRenderer.handlePointerMove(pt);
           this._updateCursor();
         }),
@@ -55,14 +55,14 @@
           this._updateCursor();
         }),
         this.input.on('wheel', (evt) => {
-          if (this.state.instructionsOpen || this.foggyLevel.introOpen) return;
+          if (this.state.isGameplayPaused() || this.foggyLevel.introOpen) return;
           if (this.foggyRenderer.handleWheel(evt)) {
             evt.originalEvent.preventDefault();
           }
         }),
         this.input.on('keydown', (evt) => {
           if (
-            this.state.instructionsOpen ||
+            this.state.isGameplayPaused() ||
             this.foggyLevel.introOpen ||
             this.foggyLevel.status !== 'playing'
           ) {
@@ -124,7 +124,7 @@
     }
 
     update(dt) {
-      const paused = this.state.instructionsOpen || this.foggyLevel.introOpen;
+      const paused = this.state.isGameplayPaused() || this.foggyLevel.introOpen;
 
       if (!paused && this.foggyLevel.status === 'playing') {
         const speed = this.foggyLevel.cfg.SLIDER_KEYBOARD_SPEED;

@@ -31,12 +31,12 @@
 
       this._unsubscribers.push(
         this.input.on('down', (pt) => {
-          if (this.state.instructionsOpen) return;
+          if (this.state.isGameplayPaused()) return;
           this.trainingRenderer.handlePointerDown(pt);
           this._updateCursor();
         }),
         this.input.on('move', (pt) => {
-          if (this.state.instructionsOpen) return;
+          if (this.state.isGameplayPaused()) return;
           this.trainingRenderer.handlePointerMove(pt);
           this._updateCursor();
         }),
@@ -45,13 +45,13 @@
           this._updateCursor();
         }),
         this.input.on('wheel', (evt) => {
-          if (this.state.instructionsOpen) return;
+          if (this.state.isGameplayPaused()) return;
           if (this.trainingRenderer.handleWheel(evt)) {
             evt.originalEvent.preventDefault();
           }
         }),
         this.input.on('keydown', (evt) => {
-          if (this.state.instructionsOpen || this.trainingLevel.status !== 'playing') return;
+          if (this.state.isGameplayPaused() || this.trainingLevel.status !== 'playing') return;
           const baseStep = this.trainingLevel.cfg.SLIDER_STEP;
           const step = evt.originalEvent?.shiftKey ? baseStep * 5 : baseStep;
           const key = evt.key;
@@ -96,7 +96,7 @@
     }
 
     update(dt) {
-      const paused = this.state.instructionsOpen;
+      const paused = this.state.isGameplayPaused();
 
       // Smooth continuous slider movement when holding arrow keys
       if (!paused && this.trainingLevel.status === 'playing') {

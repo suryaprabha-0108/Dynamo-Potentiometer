@@ -50,6 +50,7 @@
         game2: new DynamoGame.TwinMotorScene(sceneContext),
         game3: new DynamoGame.FoggyTurbineScene(sceneContext),
         game4: new DynamoGame.BackspinScene(sceneContext),
+        game5: new DynamoGame.PowerRestorationScene(sceneContext),
       };
 
       this.activeScene = null;
@@ -104,13 +105,15 @@
     switchScene(sceneKey) {
       const resolvedKey =
         sceneKey === 'game'
-          ? this.state.activeLevelId === 4
-            ? 'game4'
-            : this.state.activeLevelId === 3
-              ? 'game3'
-              : this.state.activeLevelId === 2
-                ? 'game2'
-                : 'game1'
+          ? this.state.activeLevelId === 5
+            ? 'game5'
+            : this.state.activeLevelId === 4
+              ? 'game4'
+              : this.state.activeLevelId === 3
+                ? 'game3'
+                : this.state.activeLevelId === 2
+                  ? 'game2'
+                  : 'game1'
           : sceneKey;
       const next = this.scenes[resolvedKey];
       if (!next || next === this.activeScene) return;

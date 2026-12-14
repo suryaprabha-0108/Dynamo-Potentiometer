@@ -19,6 +19,7 @@
       this.screen = 'menu'; // 'menu' | 'levelSelect' | 'game'
       this.activeLevelId = 1;
       this.instructionsOpen = false;
+      this.paused = false;
       this.resistanceOhms = potConfig.DEFAULT_OHMS;
     }
 
@@ -27,6 +28,9 @@
      * @param {'menu'|'levelSelect'|'game'} screen
      */
     setScreen(screen) {
+      if (this.paused) {
+        this.setPaused(false);
+      }
       if (this.screen === screen) return;
       this.screen = screen;
       this.eventBus.emit('state:screenChanged', { screen });
@@ -87,6 +91,21 @@
       if (Math.abs(clamped - this.resistanceOhms) < 0.001) return;
       this.resistanceOhms = clamped;
       this.eventBus.emit('potentiometer:changed', { resistanceOhms: clamped });
+    }
+
+    /**
+     * Toggle pause state during active gameplay.
+     * @param {boolean} isPaused
+     */
+    setPaused(isPaused) {
+      const next = Boolean(isPaused);
+      if (this.paused === next) return;
+      this.paused = next;
+      this.eventBus.emit('state:pauseChanged', { paused: this.paused });
+    }
+
+    isGameplayPaused() {
+      return Boolean(this.paused || this.instructionsOpen);
     }
 
     /**

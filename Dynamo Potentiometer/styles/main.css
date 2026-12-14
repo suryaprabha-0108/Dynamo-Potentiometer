@@ -298,12 +298,13 @@ body {
 }
 
 .btn--hud {
-  padding: 7px 13px;
-  font-size: 0.78rem;
+  padding: 6px 9px;
+  font-size: 0.72rem;
   border-radius: var(--radius-sm);
   background: rgba(20, 31, 43, 0.92);
   color: var(--text-primary);
   border-color: var(--border-steel);
+  white-space: nowrap;
 }
 
 .btn--hud:hover {
@@ -739,9 +740,14 @@ body {
   backdrop-filter: blur(4px);
 }
 
-.hud-left,
-.hud-center,
 .hud-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-left,
+.hud-center {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1186,6 +1192,24 @@ body {
 .instruction-block--crimson code {
   background: rgba(239, 68, 68, 0.2);
   color: #fecaca;
+}
+
+.level5-intro-card {
+  border-top-color: #fbbf24;
+  background: linear-gradient(180deg, rgba(24, 21, 14, 0.98) 0%, rgba(10, 14, 22, 0.98) 100%);
+}
+
+.modal-eyebrow--gold {
+  color: #fde68a;
+}
+
+.instruction-block--gold h3 {
+  color: #fbbf24;
+}
+
+.instruction-block--gold code {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fef3c7;
 }
 
 /* Responsive Breakpoints

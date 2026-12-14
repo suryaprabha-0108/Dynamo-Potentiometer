@@ -78,6 +78,18 @@
         this._show('backspinFailed', summary);
       });
 
+      this.eventBus.on('restoration:completed', (summary) => {
+        this._show('gameComplete', summary);
+      });
+
+      this.eventBus.on('restoration:timedOut', (summary) => {
+        this._show('restorationTimedOut', summary);
+      });
+
+      this.eventBus.on('restoration:failed', (summary) => {
+        this._show('restorationFailed', summary);
+      });
+
       this.eventBus.on('training:reset', () => {
         this.hide();
       });
@@ -94,6 +106,10 @@
         this.hide();
       });
 
+      this.eventBus.on('restoration:reset', () => {
+        this.hide();
+      });
+
       this.eventBus.on('state:screenChanged', ({ screen }) => {
         if (screen !== 'game') {
           this.hide();
@@ -102,7 +118,9 @@
 
       this.els.btnRetry?.addEventListener('click', () => {
         this.hide();
-        if (this.state.activeLevelId === 4) {
+        if (this.state.activeLevelId === 5) {
+          this.eventBus.emit('restoration:requestRetry');
+        } else if (this.state.activeLevelId === 4) {
           this.eventBus.emit('backspin:requestRetry');
         } else if (this.state.activeLevelId === 3) {
           this.eventBus.emit('foggy:requestRetry');
@@ -130,11 +148,13 @@
         outcome === 'completed' ||
         outcome === 'twinComplete' ||
         outcome === 'foggyComplete' ||
-        outcome === 'backspinComplete';
+        outcome === 'backspinComplete' ||
+        outcome === 'gameComplete';
       const isTwin = outcome === 'twinComplete' || outcome === 'twinTimedOut';
       const isTwinWin = outcome === 'twinComplete';
       const isFoggyWin = outcome === 'foggyComplete';
       const isBackspinWin = outcome === 'backspinComplete';
+      const isGameWin = outcome === 'gameComplete';
 
       if (this.els.card) {
         this.els.card.classList.toggle('result-card--complete', isComplete);
@@ -143,7 +163,13 @@
       }
 
       if (this.els.eyebrow) {
-        this.els.eyebrow.textContent = isBackspinWin
+        this.els.eyebrow.textContent = isGameWin
+          ? 'REGIONAL POWER RESTORED — GAME COMPLETE'
+          : outcome === 'restorationFailed'
+            ? 'GRID STABILITY COLLAPSED'
+            : outcome === 'restorationTimedOut'
+              ? 'BLACK-START TIMER EXPIRED'
+              : isBackspinWin
           ? 'BACKSPIN CRISIS MASTERED'
           : outcome === 'backspinFailed'
             ? summary.failureReason === 'overload'
@@ -173,7 +199,9 @@
       }
 
       if (this.els.title) {
-        this.els.title.textContent = isBackspinWin
+        this.els.title.textContent = isGameWin
+          ? 'All 5 Levels Complete!'
+          : isBackspinWin
           ? 'Level 4 Victory!'
           : isFoggyWin
           ? 'Level 3 Victory!'
@@ -185,7 +213,16 @@
       }
 
       if (this.els.subtitle) {
-        if (isBackspinWin) {
+        if (isGameWin) {
+          this.els.subtitle.textContent =
+            `All 5 Regional Power Restoration sectors reached 100% power (+${summary.stabilityBonusTotal ?? 0} stability, +${summary.surgeBonusTotal ?? 0} surge bonus, +${summary.timeBonus ?? 0} time bonus). Campaign Total: ${summary.totalCampaignScore ?? summary.score} PTS!`;
+        } else if (outcome === 'restorationFailed') {
+          this.els.subtitle.textContent =
+            `Grid stability collapsed during sector ${(summary.completedStages ?? 0) + 1}/${summary.totalStages ?? 5}. Use [SPACE] Stabilize during surges and retry!`;
+        } else if (outcome === 'restorationTimedOut') {
+          this.els.subtitle.textContent =
+            `Energized ${summary.completedStages ?? 0}/${summary.totalStages ?? 5} grid sectors before the countdown expired. Retry to restore 100% power!`;
+        } else if (isBackspinWin) {
           const recs = summary.recoveriesCount ?? 0;
           const shuts = summary.shutdownsCount ?? 0;
           this.els.subtitle.textContent =
@@ -246,11 +283,14 @@
           outcome === 'completed' ||
           outcome === 'twinComplete' ||
           outcome === 'foggyComplete' ||
-          outcome === 'backspinComplete';
+          outcome === 'backspinComplete' ||
+          outcome === 'gameComplete';
         this.els.unlockBanner.classList.toggle('hidden', !showUnlock);
         if (showUnlock) {
           const bannerText =
-            outcome === 'backspinComplete'
+            outcome === 'gameComplete'
+              ? `ALL 5 HYDROELECTRIC SECTORS 100% RESTORED! <strong>Total Campaign Score: ${summary.totalCampaignScore ?? summary.score} PTS</strong>`
+              : outcome === 'backspinComplete'
               ? 'LEVEL 5 UNLOCKED: <strong>Final Power Restoration</strong> is now available in Level Selection!'
               : outcome === 'foggyComplete'
                 ? 'LEVEL 4 UNLOCKED: <strong>Backspin Crisis</strong> is now available in Level Selection!'

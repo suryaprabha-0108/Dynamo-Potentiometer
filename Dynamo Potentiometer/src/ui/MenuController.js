@@ -41,7 +41,14 @@
         hudStabilityPct: document.getElementById('hud-stability-pct'),
         hudSurgePill: document.getElementById('hud-surge-pill'),
         hudSurgeText: document.getElementById('hud-surge-text'),
+        btnHudMusic: document.getElementById('btn-hud-music'),
         btnHudAudio: document.getElementById('btn-hud-audio'),
+        btnHudPause: document.getElementById('btn-hud-pause'),
+        pauseModal: document.getElementById('pause-modal'),
+        btnPauseResume: document.getElementById('btn-pause-resume'),
+        btnPauseRestart: document.getElementById('btn-pause-restart'),
+        btnPauseLevels: document.getElementById('btn-pause-levels'),
+        btnPauseMenu: document.getElementById('btn-pause-menu'),
         overviewUnlocked: document.getElementById('overview-unlocked-text'),
         overviewLocked: document.getElementById('overview-locked-text'),
         menuUnlockedFooter: document.getElementById('menu-unlocked-footer'),
@@ -65,11 +72,47 @@
         this.state.setScreen('menu');
       });
 
+      this.els.btnHudMusic?.addEventListener('click', () => {
+        const musicOn = this.audio.toggleMusic();
+        if (this.els.btnHudMusic) {
+          this.els.btnHudMusic.textContent = musicOn ? 'MUS: ON' : 'MUS: OFF';
+        }
+      });
+
       this.els.btnHudAudio?.addEventListener('click', () => {
         const muted = this.audio.toggleMute();
         if (this.els.btnHudAudio) {
           this.els.btnHudAudio.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
         }
+        if (this.els.btnHudMusic) {
+          this.els.btnHudMusic.textContent = !muted && this.audio.musicEnabled ? 'MUS: ON' : 'MUS: OFF';
+        }
+      });
+
+      const togglePause = () => {
+        if (this.state.screen !== 'game') return;
+        this.state.setPaused(!this.state.paused);
+      };
+      this.els.btnHudPause?.addEventListener('click', togglePause);
+      this.els.btnPauseResume?.addEventListener('click', () => this.state.setPaused(false));
+      this.els.btnPauseRestart?.addEventListener('click', () => {
+        this.state.setPaused(false);
+        const retryEvents = {
+          1: 'training:requestRetry',
+          2: 'twinMotor:requestRetry',
+          3: 'foggy:requestRetry',
+          4: 'backspin:requestRetry',
+          5: 'restoration:requestRetry',
+        };
+        this.eventBus.emit(retryEvents[this.state.activeLevelId] || 'training:requestRetry');
+      });
+      this.els.btnPauseLevels?.addEventListener('click', () => {
+        this.state.setPaused(false);
+        this.state.setScreen('levelSelect');
+      });
+      this.els.btnPauseMenu?.addEventListener('click', () => {
+        this.state.setPaused(false);
+        this.state.setScreen('menu');
       });
 
       const openInstructions = () => this.state.setInstructionsOpen(true);
@@ -87,19 +130,88 @@
       });
 
       global.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && this.state.instructionsOpen) {
-          closeInstructions();
+        if (e.key === 'Escape') {
+          if (this.state.instructionsOpen) {
+            closeInstructions();
+          } else if (this.state.screen === 'game') {
+            this.state.setPaused(!this.state.paused);
+          }
+        } else if ((e.key === 'p' || e.key === 'P') && this.state.screen === 'game' && !this.state.instructionsOpen) {
+          this.state.setPaused(!this.state.paused);
         }
       });
 
       this.eventBus.on('state:screenChanged', () => this._syncUI());
       this.eventBus.on('state:levelSelected', () => this._syncUI());
       this.eventBus.on('state:instructionsChanged', () => this._syncUI());
+      this.eventBus.on('state:pauseChanged', () => this._syncUI());
       this.eventBus.on('progress:levelUnlocked', () => this._syncUI());
       this.eventBus.on('training:telemetryUpdated', (telemetry) => this._updateHudTelemetry(telemetry));
       this.eventBus.on('twinMotor:telemetryUpdated', (telemetry) => this._updateTwinMotorHud(telemetry));
       this.eventBus.on('foggy:telemetryUpdated', (telemetry) => this._updateFoggyHud(telemetry));
       this.eventBus.on('backspin:telemetryUpdated', (telemetry) => this._updateBackspinHud(telemetry));
+      this.eventBus.on('restoration:telemetryUpdated', (telemetry) => this._updateRestorationHud(telemetry));
+    }
+
+    _updateRestorationHud(telemetry) {
+      if (!telemetry || this.state.activeLevelId !== 5) return;
+      const bal = Boolean(telemetry.isBalanced);
+      const stabPct = Math.round(telemetry.gridStabilityPct ?? 100);
+      const surge = telemetry.surgePhase && telemetry.surgePhase !== 'normal';
+
+      if (this.els.hudStatusLed) {
+        this.els.hudStatusLed.classList.toggle('status-led--green', bal && !surge);
+        this.els.hudStatusLed.classList.toggle('status-led--amber', !bal && !surge);
+        this.els.hudStatusLed.classList.toggle('status-led--red', surge || stabPct < 40);
+      }
+
+      if (this.els.hudStatusText) {
+        this.els.hudStatusText.classList.toggle('hud-status-text--balanced', bal && !surge);
+        this.els.hudStatusText.classList.toggle('hud-status-text--warning', !bal || surge);
+        this.els.hudStatusText.textContent = `A:${telemetry.voltageA}V | B:${telemetry.voltageB}V — ${telemetry.gridRestoredPct}% GRID`;
+      }
+
+      if (this.els.hudStabilityBar) {
+        this.els.hudStabilityBar.style.width = `${stabPct}%`;
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--stable', stabPct >= 65);
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--unstable', stabPct >= 38 && stabPct < 65);
+        this.els.hudStabilityBar.classList.toggle('hud-stability-fill--critical', stabPct < 38);
+      }
+
+      if (this.els.hudStabilityPct) {
+        this.els.hudStabilityPct.textContent = `${stabPct}%`;
+        this.els.hudStabilityPct.classList.toggle('hud-stability-pct--stable', stabPct >= 65);
+        this.els.hudStabilityPct.classList.toggle('hud-stability-pct--critical', stabPct < 38);
+      }
+
+      if (this.els.hudChallengeProgress) {
+        this.els.hudChallengeProgress.textContent = `${telemetry.stageNumber ?? 1}/${telemetry.totalStages ?? 5}`;
+        this.els.hudChallengeProgress.parentElement?.classList.add('hud-pill--master');
+        const prefixNode = this.els.hudChallengeProgress.previousSibling;
+        if (prefixNode && prefixNode.nodeType === 3) {
+          prefixNode.textContent = 'GR ';
+        }
+      }
+
+      if (this.els.hudTimer) {
+        const secs = Math.max(0, Number(telemetry.timeRemaining ?? 135));
+        const mins = Math.floor(secs / 60);
+        const rem = secs % 60;
+        this.els.hudTimer.textContent = `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+        this.els.hudTimer.classList.toggle('hud-timer--warning', Boolean(telemetry.lowTimeWarning));
+      }
+
+      if (this.els.hudSurgePill && this.els.hudSurgeText) {
+        this.els.hudSurgePill.classList.toggle('hidden', !surge);
+        if (surge) {
+          this.els.hudSurgePill.classList.toggle('hud-surge--warning', true);
+          this.els.hudSurgePill.classList.toggle('hud-surge--active', false);
+          this.els.hudSurgeText.textContent =
+            telemetry.surgePhase === 'warning'
+              ? `SURGE ${Math.ceil(telemetry.surgeWarningTimer)}s`
+              : 'GRID SURGE!';
+        }
+      }
     }
 
     _updateBackspinHud(telemetry) {
@@ -517,6 +629,12 @@
         this.els.instructionsModal.classList.toggle('hidden', !this.state.instructionsOpen);
       }
 
+      if (this.els.pauseModal) {
+        const showPause = inGame && this.state.paused && !this.state.instructionsOpen;
+        this.els.pauseModal.classList.toggle('hidden', !showPause);
+        this.els.pauseModal.setAttribute('aria-hidden', showPause ? 'false' : 'true');
+      }
+
       if (this.els.hudSectorName) {
         const active = DynamoGame.LEVELS_CONFIG.find((l) => l.id === this.state.activeLevelId);
         if (active) {
@@ -543,7 +661,7 @@
           remaining > 0 ? `${remaining} Sectors Offline` : 'All Sectors Unlocked';
       }
       if (this.els.menuUnlockedFooter) {
-        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 24 READY`;
+        this.els.menuUnlockedFooter.textContent = `${unlockedIds.length} OF ${totalLevels} SECTORS UNLOCKED // PHASE 25 COMPLETE`;
       }
     }
   }

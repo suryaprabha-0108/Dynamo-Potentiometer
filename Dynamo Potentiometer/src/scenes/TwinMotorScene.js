@@ -43,12 +43,12 @@
 
       this._unsubscribers.push(
         this.input.on('down', (pt) => {
-          if (this.state.instructionsOpen || this.twinLevel.introOpen) return;
+          if (this.state.isGameplayPaused() || this.twinLevel.introOpen) return;
           this.twinRenderer.handlePointerDown(pt);
           this._updateCursor();
         }),
         this.input.on('move', (pt) => {
-          if (this.state.instructionsOpen || this.twinLevel.introOpen) return;
+          if (this.state.isGameplayPaused() || this.twinLevel.introOpen) return;
           this.twinRenderer.handlePointerMove(pt);
           this._updateCursor();
         }),
@@ -57,14 +57,14 @@
           this._updateCursor();
         }),
         this.input.on('wheel', (evt) => {
-          if (this.state.instructionsOpen || this.twinLevel.introOpen) return;
+          if (this.state.isGameplayPaused() || this.twinLevel.introOpen) return;
           if (this.twinRenderer.handleWheel(evt)) {
             evt.originalEvent.preventDefault();
           }
         }),
         this.input.on('keydown', (evt) => {
           if (
-            this.state.instructionsOpen ||
+            this.state.isGameplayPaused() ||
             this.twinLevel.introOpen ||
             this.twinLevel.status !== 'playing'
           ) {
@@ -145,7 +145,7 @@
     }
 
     update(dt) {
-      const paused = this.state.instructionsOpen || this.twinLevel.introOpen;
+      const paused = this.state.isGameplayPaused() || this.twinLevel.introOpen;
 
       if (!paused && this.twinLevel.status === 'playing') {
         const speed = this.twinLevel.cfg.SLIDER_KEYBOARD_SPEED;
